@@ -23,15 +23,16 @@ def test_discrepancy_mix():
 
 
 def test_gstins_valid_unless_planted():
-    for inv in LABELS:
-        assert is_valid(inv["vendor_gstin"]) == (inv["kind"] != "GSTIN_INVALID"), inv["id"]
+    for label in LABELS:
+        inv = label["invoice"]
+        assert is_valid(inv["vendor_gstin"]) == (label["kind"] != "GSTIN_INVALID"), label["id"]
         assert is_valid(inv["buyer_gstin"])
 
 
 def test_seeded_master_data(conn):
     n_po = conn.execute("SELECT count(*) FROM purchase_orders").fetchone()[0]
-    assert n_po == len({inv["po_no"] for inv in LABELS if inv["kind"] != "UNKNOWN_VENDOR"})
+    assert n_po == len({x["invoice"]["po_no"] for x in LABELS if x["kind"] != "UNKNOWN_VENDOR"})
     # Unknown-vendor invoices really are unknown.
-    unknown = [inv["vendor_gstin"] for inv in LABELS if inv["kind"] == "UNKNOWN_VENDOR"]
+    unknown = [inv["invoice"]["vendor_gstin"] for inv in LABELS if inv["kind"] == "UNKNOWN_VENDOR"]
     assert conn.execute("SELECT count(*) FROM vendors WHERE gstin = ANY(%s)",
                         (unknown,)).fetchone()[0] == 0

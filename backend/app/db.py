@@ -25,6 +25,8 @@ def seed(conn: psycopg.Connection, master_path: Path = MASTER) -> None:
     """Load vendors, POs and GRNs. Idempotent: existing rows are left alone."""
     m = json.loads(master_path.read_text())
     with conn.transaction(), conn.cursor() as cur:
+        cur.execute("INSERT INTO buyer_gstins VALUES (%s, %s) ON CONFLICT DO NOTHING",
+                    (m["buyer"]["gstin"], m["buyer"]["name"]))
         cur.executemany(
             "INSERT INTO vendors (gstin, name, state_code) VALUES (%s, %s, %s)"
             " ON CONFLICT DO NOTHING",

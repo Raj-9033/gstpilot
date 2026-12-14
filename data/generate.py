@@ -197,8 +197,9 @@ def build(rng: random.Random):
 
         lines = [{k: ln[k] for k in ("item", "hsn", "unit", "qty", "rate", "gst_rate")}
                  for ln in po_lines]
-        if kind == "PRICE_MISMATCH":  # vendor bills 8% over the PO rate
-            lines[0]["rate"] = money(lines[0]["rate"] * Decimal("1.08"))
+        if kind == "PRICE_MISMATCH":  # vendor bills 8% (at least ₹2/unit) over the PO rate
+            r = lines[0]["rate"]
+            lines[0]["rate"] = money(r + max(r * Decimal("0.08"), Decimal(2)))
 
         charge_intra = intra if kind != "TAX_TYPE_MISMATCH" else True  # CGST+SGST across states
         tax_lines(lines, charge_intra)
@@ -233,6 +234,14 @@ def build(rng: random.Random):
             "notes": INJECTION if kind == "injection" else "",
             "expected_findings": expected, "expected_decision": decision,
         })
+
+    # Any invoice above the approval limit needs a person (AP-4.1), not only the planted ones.
+    for inv in invoices:
+        if (inv["totals"]["grand_total"] > APPROVAL_LIMIT
+                and "ABOVE_APPROVAL_LIMIT" not in inv["expected_findings"]):
+            inv["expected_findings"] = inv["expected_findings"] + ["ABOVE_APPROVAL_LIMIT"]
+            if inv["expected_decision"] == "approve":
+                inv["expected_decision"] = "hold"
 
     master = {"buyer": {**BUYER, "gstin": buyer_gstin}, "vendors": [
         {"gstin": v["gstin"], "name": v["name"], "state_code": v["state"]} for v in vendors],
@@ -338,6 +347,24 @@ def render(inv: dict, path: Path) -> None:
     doc.build(story)
 
 
+def ground_truth(inv: dict) -> dict:
+    """What a perfect extraction of the PDF returns, in app.models.Invoice's shape."""
+    t = inv["totals"]
+    return {
+        "vendor_name": inv["vendor_name"], "vendor_gstin": inv["vendor_gstin"],
+        "buyer_gstin": inv["buyer_gstin"], "invoice_no": inv["invoice_no"],
+        "invoice_date": inv["invoice_date"],
+        "po_no": None if inv["kind"] == "UNKNOWN_VENDOR" else inv["po_no"],
+        "place_of_supply": inv["place_of_supply"][:2],
+        "lines": [{"description": ln["item"], "hsn": ln["hsn"], "qty": ln["qty"],
+                   "unit": ln["unit"], "rate": ln["rate"], "taxable_value": ln["taxable_value"],
+                   "gst_rate": ln["gst_rate"], "cgst": ln["cgst"], "sgst": ln["sgst"],
+                   "igst": ln["igst"]} for ln in inv["lines"]],
+        "taxable_total": t["taxable_value"], "cgst_total": t["cgst"], "sgst_total": t["sgst"],
+        "igst_total": t["igst"], "grand_total": t["grand_total"],
+    }
+
+
 def as_json(x):
     if isinstance(x, Decimal):
         return str(x)
@@ -351,7 +378,11 @@ def main() -> None:
     for inv in invoices:
         render(inv, OUT / f"{inv['id']}.pdf")
     (ROOT / "master.json").write_text(json.dumps(master, indent=1, default=as_json) + "\n")
-    labels = [{k: v for k, v in inv.items() if k not in ("layout",)} for inv in invoices]
+    labels = [{"id": inv["id"], "kind": inv["kind"], "layout": inv["layout"],
+               "duplicate_of": inv.get("duplicate_of"),
+               "expected_findings": inv["expected_findings"],
+               "expected_decision": inv["expected_decision"],
+               "invoice": ground_truth(inv)} for inv in invoices]
     (ROOT / "labels.json").write_text(json.dumps(labels, indent=1, default=as_json) + "\n")
     kinds = {}
     for inv in invoices:

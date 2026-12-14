@@ -40,3 +40,19 @@ CREATE TABLE IF NOT EXISTS grn_lines (
     qty_received numeric(14, 3) NOT NULL CHECK (qty_received >= 0),
     PRIMARY KEY (grn_no, po_line_no)
 );
+
+-- Our own registrations: an invoice must be addressed to one of these (AP-2.2).
+CREATE TABLE IF NOT EXISTS buyer_gstins (
+    gstin text PRIMARY KEY,
+    name  text NOT NULL
+);
+
+-- One row per invoice document we have processed (or are processing).
+CREATE TABLE IF NOT EXISTS invoices (
+    id           text PRIMARY KEY,               -- e.g. INV-001, or upload-<sha prefix>
+    sha256       text NOT NULL UNIQUE,           -- same file = same invoice
+    vendor_gstin text,
+    invoice_no   text,
+    created_at   timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS invoices_vendor_no_idx ON invoices (vendor_gstin, invoice_no);
