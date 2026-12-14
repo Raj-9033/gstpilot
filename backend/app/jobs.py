@@ -59,16 +59,20 @@ def store(conn: psycopg.Connection, pdf: bytes, *, filename: str, source: str,
 
 
 def submit(conn: psycopg.Connection, pdf: bytes, *, filename: str, source: str,
-           invoice_id: str | None = None) -> tuple[str, bool]:
-    """Store a PDF and enqueue its processing, atomically. Returns (invoice_id, created)."""
+           invoice_id: str | None = None, rate_budget: bool = True) -> tuple[str, bool]:
+    """Store a PDF and enqueue its processing, atomically. Returns (invoice_id, created).
+
+    rate_budget=False for the bundled samples: their responses come from the cache, so
+    they shouldn't wait for API rate tokens. (The dollar guard still applies to any call.)"""
     with conn.transaction():
         invoice_id, sha, created = store(conn, pdf, filename=filename, source=source,
                                          invoice_id=invoice_id)
         if not created:
             return invoice_id, False
-        job, _ = q.enqueue(conn, "process_invoice",
-                           {"invoice_id": invoice_id, "provider": "anthropic",
-                            "cost": EST_TOKENS_PER_INVOICE},
+        payload = {"invoice_id": invoice_id}
+        if rate_budget:
+            payload |= {"provider": "anthropic", "cost": EST_TOKENS_PER_INVOICE}
+        job, _ = q.enqueue(conn, "process_invoice", payload,
                            idempotency_key=f"invoice:{sha}", max_attempts=MAX_ATTEMPTS)
         conn.execute("UPDATE invoices SET job_id = %s WHERE id = %s", (job["id"], invoice_id))
     return invoice_id, True

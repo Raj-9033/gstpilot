@@ -409,11 +409,19 @@ wheels = [
 [[package]]
 name = "durableq"
 version = "1.1.0"
-source = { git = "https://github.com/Raj-9033/durableq?rev=v1.1.0#452f8c0e7dcc1384540ed6085594ee44c2b41ae9" }
+source = { url = "https://github.com/Raj-9033/durableq/archive/refs/tags/v1.1.0.tar.gz" }
 dependencies = [
     { name = "croniter" },
     { name = "prometheus-client" },
     { name = "psycopg", extra = ["binary", "pool"] },
+]
+sdist = { hash = "sha256:bba6d2e0bc7e4f9972d28bd56ed3f962cd0e54102953bab1f0922ff65418b01f" }
+
+[package.metadata]
+requires-dist = [
+    { name = "croniter", specifier = ">=5.0" },
+    { name = "prometheus-client", specifier = ">=0.21" },
+    { name = "psycopg", extras = ["binary", "pool"], specifier = ">=3.2" },
 ]
 
 [[package]]
@@ -510,7 +518,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "anthropic", specifier = ">=2.20.0" },
-    { name = "durableq", git = "https://github.com/Raj-9033/durableq?rev=v1.1.0" },
+    { name = "durableq", url = "https://github.com/Raj-9033/durableq/archive/refs/tags/v1.1.0.tar.gz" },
     { name = "fastapi", specifier = ">=0.115" },
     { name = "fastembed", specifier = ">=0.10.0" },
     { name = "mcp", specifier = ">=2.3.0" },

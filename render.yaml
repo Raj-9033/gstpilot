@@ -1,0 +1,23 @@
+# Render Blueprint: the API with DurableQ's worker embedded, on one free web service.
+# Database: Neon (Postgres + pgvector). Frontend: Vercel. Steps in docs/DEPLOY.md.
+services:
+  - type: web
+    name: gstpilot-api
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /healthz
+    envVars:
+      - key: DATABASE_URL              # Neon *direct* (non-pooled) URL: workers use LISTEN/NOTIFY
+        sync: false
+      - key: CORS_ORIGINS              # the Vercel URL
+        sync: false
+      - key: ANTHROPIC_API_KEY         # optional; without it the demo serves cached results only
+        sync: false
+      - key: DAILY_CAP_USD             # strangers can't spend more than this per day
+        value: "0.05"
+      - key: TOTAL_CAP_USD
+        value: "1.00"
+      - key: EMBEDDED_WORKER_CONCURRENCY
+        value: "2"

@@ -12,10 +12,16 @@ services:
       interval: 2s
       retries: 30
 
+  # API with DurableQ's worker embedded (same shape as the free-tier deployment). Startup
+  # creates the schema, seeds master data and enqueues the 50 samples (served from cache).
   api:
     build: .
     environment:
       DATABASE_URL: postgresql://gstpilot:gstpilot@db:5432/gstpilot
+      EMBEDDED_WORKER_CONCURRENCY: "2"
+      CORS_ORIGINS: http://localhost:3000
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}  # optional: without it, demo mode only
+      DAILY_CAP_USD: ${DAILY_CAP_USD:-0.05}
     ports: ["8001:8000"]  # 8000 is DurableQ's API
     depends_on:
       db: { condition: service_healthy }

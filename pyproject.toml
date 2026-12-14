@@ -10,12 +10,12 @@ dependencies = [
     "uvicorn[standard]>=0.32",
     "psycopg[binary,pool]>=3.2",
     "pdfplumber>=0.11.11",
-    "durableq",
     "anthropic>=2.20.0",
     "fastembed>=0.10.0",
     "python-multipart>=0.0.34",
     "mcp>=2.3.0",
     "pyjwt[crypto]>=2.15.1",
+    "durableq",
 ]
 
 [dependency-groups]
@@ -38,7 +38,7 @@ testpaths = ["tests"]
 pythonpath = ["backend", "."]
 
 [tool.uv.sources]
-durableq = { git = "https://github.com/Raj-9033/durableq", rev = "v1.1.0" }
+durableq = { url = "https://github.com/Raj-9033/durableq/archive/refs/tags/v1.1.0.tar.gz" }
 
 [tool.ruff.lint.isort]
 known-first-party = ["app"]

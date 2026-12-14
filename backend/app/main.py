@@ -61,7 +61,7 @@ def seed_samples(conn: Connection) -> int:
     created = 0
     for pdf in sorted(SAMPLES.glob("INV-*.pdf")):
         _, new = jobs.submit(conn, pdf.read_bytes(), filename=pdf.name, source="sample",
-                             invoice_id=pdf.stem)
+                             invoice_id=pdf.stem, rate_budget=False)
         created += new
     return created
 
