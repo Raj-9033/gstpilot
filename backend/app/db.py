@@ -82,6 +82,6 @@ def export_llm_cache(conn: psycopg.Connection, path: Path = LLM_CACHE) -> int:
     """Write every cached response for the sample invoices (INV-*) to the repo file."""
     rows = conn.execute(f"SELECT {', '.join(CACHE_COLUMNS)} FROM llm_calls"
                         " WHERE invoice_id LIKE 'INV-%%' ORDER BY id").fetchall()
-    path.write_text("".join(json.dumps(dict(zip(CACHE_COLUMNS, r, strict=True)), default=str,
+    path.write_text("".join(json.dumps({c: r[c] for c in CACHE_COLUMNS}, default=str,
                                        sort_keys=True) + "\n" for r in rows))
     return len(rows)

@@ -391,7 +391,8 @@ def main() -> None:
         dag_run = run_dag(build_dag(f"eval_{n}", kind, model, ids, args.max_usd),
                           args.concurrency)
         print(f"{n}: DAG {dag_run['status']} in {time.monotonic() - t0:.0f} s")
-        runs.append(score(n, kind, model, ids, dag_run["status"]))
+        runs.append(score(n, kind, model, ids, dag_run["status"],
+                          "all" if which == "all" else "subset"))
         if which == "all":  # paired comparison with the expensive model's subset, for free
             runs.append(score(n, kind, model, subset_ids(), dag_run["status"], "subset"))
     runs += [always_hold([x["id"] for x in LABELS], "all"), always_hold(subset_ids(), "subset")]

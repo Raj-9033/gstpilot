@@ -374,3 +374,22 @@ def test_reuploading_someone_elses_file_does_not_reveal_its_id(api, conn):
     conn.commit()
     r = c.post("/api/invoices", files={"file": ("a.pdf", pdf)})
     assert r.status_code == 409 and "U-" not in r.text
+
+
+def test_response_cache_survives_export_and_load(conn, tmp_path):
+    """The committed cache file is what makes the demo and eval re-runs free."""
+    from psycopg.types.json import Jsonb
+
+    from app.db import export_llm_cache, load_llm_cache
+
+    conn.execute("INSERT INTO llm_calls (cache_key, purpose, invoice_id, model, prompt_version,"
+                 " input_tokens, output_tokens, cost_usd, latency_ms, response) VALUES"
+                 " ('k1', 'extract', 'INV-001', %s, 'v', 10, 5, 0.000123, 900, %s)",
+                 (llm.HAIKU, Jsonb({"content": [], "usage": {}})))
+    path = tmp_path / "cache.jsonl"
+    assert export_llm_cache(conn, path) == 1
+    conn.execute("TRUNCATE llm_calls")
+    assert load_llm_cache(conn, path) == 1
+    row = conn.execute("SELECT input_tokens, cost_usd, response FROM llm_calls").fetchone()
+    assert row["input_tokens"] == 10 and row["cost_usd"] == D("0.000123")
+    assert row["response"] == {"content": [], "usage": {}}
