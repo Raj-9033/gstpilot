@@ -1,0 +1,24 @@
+name: CI
+on: [push, pull_request]
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: gstpilot
+          POSTGRES_PASSWORD: gstpilot
+          POSTGRES_DB: gstpilot
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U gstpilot" --health-interval 2s --health-retries 30
+    env:
+      DATABASE_URL: postgresql://gstpilot:gstpilot@localhost:5432/gstpilot
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uv sync --frozen
+      - run: uv run ruff check .
+      - run: uv run pytest -q
