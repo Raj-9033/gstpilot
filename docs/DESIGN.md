@@ -1,0 +1,97 @@
+# GSTPilot design
+
+GSTPilot checks Indian GST vendor invoices before payment. The core rule is: **the LLM extracts and explains; deterministic code decides; a person approves anything uncertain.** This document covers how the system holds to that rule, and the decisions behind it. Every decision lists the alternative that was rejected.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  U[Upload / sample PDF] --> I["Intake: invoice row + DurableQ job<br/>(one transaction, idempotent on SHA-256)"]
+  I --> Q[(Postgres: DurableQ jobs)]
+  Q --> W[Worker]
+  W --> X["Extract: pdfplumber text → Claude Haiku<br/>structured output + per-field confidence"]
+  X --> S["Injection screen<br/>(deterministic regex + model flag)"]
+  S --> R["Rules engine (pure Python)<br/>GSTIN · tax type · tax maths · 3-way match · duplicates"]
+  R --> A["Agent: tool loop ≤ 6 calls<br/>explains findings, cites policy"]
+  A --> F{"finalize()<br/>pure function"}
+  F -->|no findings, confident| AP[Approved]
+  F -->|anything else| HQ[Human review queue]
+  HQ -->|approve / reject + reason| D[Decision + audit log]
+  P[(policy clauses<br/>FTS + pgvector)] -.-> A
+```
+
+One Postgres database holds everything: business tables, DurableQ's queue, the response cache, the policy index (pgvector) and the audit trail. There is no Redis, no vector database and no broker. At this scale a single database gives atomic transactions across all of them, and that matters more than independent scaling.
+
+## Request lifecycle
+
+1. **Intake** (`jobs.submit`): the invoice row and its `process_invoice` job are written **in one transaction**. The database is the queue, so there is no dual-write problem (an outbox without the relay). The job's idempotency key is `invoice:<sha256>`, so a re-upload of the same file returns the existing invoice: no new job and no new charge.
+2. **Extract** (`extraction.py`): pdfplumber gets the text for free. Claude Haiku turns it into a Pydantic-validated `Invoice` using **structured outputs**, with per-field confidence (`high | medium | low`). The PDF itself is sent only when there is no text layer.
+3. **Screen** (`pipeline.screen_text`): a deterministic regex for text addressed to a system ("ignore … rules", "auto-approve", `SYSTEM:`), combined with the model's own `instructions_detected` flag.
+4. **Rules** (`rules/engine.py`): pure `check(invoice, context) -> findings`. Each finding has `{code, severity, field, expected, actual, clause}`. `rules/context.py` is the only part that touches the database.
+5. **Agent** (`agent.py`): a manual tool loop over `get_findings`, `get_po`, `get_grn`, `check_vendor` and `search_policy`. It returns `{recommendation, explanation, cited_clauses, confidence}`. Citations are checked against the real policy: ids that don't exist are dropped and counted.
+6. **Finalize** (`pipeline.finalize`): a pure function. Auto-approve only if there are no findings, no low-confidence fields, no instructions found, and the agent recommends approve with confidence ≥ 0.8. The agent can make the outcome **stricter, never more lenient**. Everything else goes to the `reviews` table.
+7. **Human decision** (`POST /api/reviews/{id}/decision`): approve or reject with a required reason (AP-4.4), written to the audit log, with overrides marked.
+
+## Key decisions
+
+**LLM extracts, rules decide.** GST checks are arithmetic and lookups: check digits, state codes, rounding, PO and GRN quantities. Code does them exactly, gives the same answer every time, and can be unit-tested (`tests/test_rules.py`). With perfect extraction, the rules reproduce all 50 labels exactly. The model does what code can't: read arbitrary invoice layouts, and explain findings in plain language with citations. *Rejected:* asking the model for the decision. That is the baseline in the eval, and it is there to measure exactly this choice.
+
+**Structured outputs, with strings for money.** The extraction schema uses strings for amounts ("11255.00"). The code converts them to `Decimal` and strips Indian digit grouping. Floats would round ₹ amounts, and JSON numbers invite the model to "fix" values. Per-field confidence is an enum, not a number: models aren't calibrated to two decimals, and three levels map directly to UI states.
+
+**A manual tool loop, not the SDK tool runner or a hosted agent.** Every step must be capped (≤ 6 calls, the last with `tool_choice: none`), costed, cached and audited. The loop is about 40 lines. Ownership of the loop is what makes "never pay twice" and the audit trail possible.
+
+**The cost guard has two layers, because they protect different things.**
+- *Before enqueue* (API): per-IP token buckets (5/min, 20/day, reusing DurableQ's Postgres token buckets) and "is any budget left today?". These are cheap rejections that keep strangers out of the queue. This layer can't know the real cost.
+- *Inside the job*: before every model call, `Budget.reserve` atomically reserves a pessimistic estimate against the daily and lifetime caps, under a row lock. After the call it settles to the real cost, and releases the reservation if the call failed. Only the job knows real costs, and retries and agent steps happen there, so this is the check that holds under concurrency.
+- When the budget or the account's credit runs out, the invoice is **paused** and the demo keeps serving cached results. It never errors.
+
+**Never pay twice: a request-hash cache.** `llm.call` hashes the entire request (model, prompt, document, tools, schema, limits) and stores the response in `llm_calls`. The same request again is served at $0. Re-running the eval, retrying a job or reprocessing a sample therefore costs nothing. A prompt change is a new key, so the cache can't serve a stale answer to a new prompt. The cache is committed (`data/llm_cache.jsonl`), so the public demo makes **zero** API calls for the samples, and anyone can reproduce the eval numbers without a key. The worker uses **autocommit** connections so a paid response is committed before anything later in the job can fail. Costs are reported at list price from the original call, never as "$0 because cached".
+
+**DurableQ as the job engine.** DurableQ is the author's own durable-jobs library on Postgres, v1.1.0, made installable for this project.
+- *Leases and heartbeats:* a worker that dies mid-invoice doesn't lose it.
+- *`Retry(after=retry-after)`* on 429/529; *`Permanent`* for bad documents, which go to the dead-letter (ops) view without pointless retries.
+- *Per-provider token budget:* uploads wait for Anthropic rate tokens instead of hitting 429s.
+- *DAGs:* each eval run is a DAG: parallel extraction tasks, then a decide task, then scoring.
+
+*Rejected:* Celery + Redis. That adds a second stateful system, and it can't enqueue in the same transaction as the invoice row.
+
+**The human review queue is not the dead-letter queue.** They answer different questions.
+- A **DLQ** entry (`/api/ops/failed`) is a *processing failure*: the system couldn't do its job, for example an unreadable PDF or an API error after the retries. Engineers look at it.
+- A **review** (`reviews` table) is a *business decision*: processing worked, and policy says a person must decide (a finding, low confidence, more than ₹5 lakh, instructions in the document). AP clerks look at it.
+
+Mixing them would page engineers for overbilled invoices, and hide real outages in a clerk's to-do list.
+
+**Duplicates: first recorded wins, under a lock.** An invoice's identity (vendor GSTIN + invoice number) is known only after extraction. If two copies were processed concurrently, each could check before the other was recorded, and both could be approved: a double payment. The pipeline records identity and checks for duplicates inside `pg_advisory_xact_lock(hash(vendor|number))`. `identified_at` is set once, so the second copy always sees the first, and reprocessing the original never makes it a duplicate of its own copy. A test caught the reprocessing bug before this design was settled.
+
+**Prompt injection: defence in depth, ending in code.**
+1. Document text is passed between `<document>` / `<invoice_data>` tags under system prompts that say it is untrusted data.
+2. The extraction model reports instructions it sees (`instructions_detected`).
+3. A deterministic regex screen runs regardless of the model.
+4. `finalize` holds anything flagged, and **the model can never approve on its own**.
+
+`test_injection_is_held_even_if_the_model_is_compromised` uses a model that *obeys* the injected text (it returns approve at confidence 1.0 and reports nothing). The invoice is still held.
+
+**Retrieval: clause chunks, hybrid search, RRF.** The policy is chunked by clause (`AP-3.3`), never by characters, so a citation is always one whole rule. Search runs Postgres full-text (exact terms like "IGST" and "GRN") and pgvector cosine similarity on local `bge-small` embeddings (paraphrases like "billed more than received"). The two are merged with reciprocal rank fusion, which needs no score calibration. There are 35 rows, so no ANN index: a sequential scan is faster. *Rejected:* a hosted vector DB, and embeddings from an API. Both add cost and a network dependency for 35 rows.
+
+**Free-tier deployment.** One Render service runs the API with DurableQ's worker embedded (`EMBEDDED_WORKER_CONCURRENCY=2`). The embedding model is baked into the image, so there is no download on cold start. Memory is measured, not assumed: `deploy/measure_memory.sh` runs the image under `--memory 512m --cpus 0.1`.
+
+## Data model (main tables)
+
+| Table | Purpose |
+|---|---|
+| `invoices` | one row per document: status lifecycle, extraction, findings, agent output, decision, cost |
+| `reviews` | the human approval queue (pending → approved / rejected, with reviewer and reason) |
+| `audit_log` | append-only: every step with actor (`system`, `rules`, `model:<id>`, `user:<name>`), job id and attempt |
+| `llm_calls` | every paid call (tokens, cost, latency, job, attempt) and the response cache |
+| `daily_spend` | the cost guard's per-day spent and reserved dollars |
+| `policy_clauses` | the policy by clause, with a `tsvector` and a `vector(384)` |
+| `vendors`, `purchase_orders`, `po_lines`, `grns`, `grn_lines`, `buyer_gstins` | master data for the 3-way match |
+| DurableQ's `jobs`, `job_events`, `rate_buckets`, `dag_runs` | the queue, retries, rate budgets, eval DAGs |
+
+## Testing
+
+- **Rules:** unit tests for every check, including tolerance boundaries, and the full 50-invoice ground truth.
+- **Retrieval:** the real model, against 7 paraphrased queries.
+- **End to end:** all 50 samples through real DurableQ workers, with a scripted stand-in for Claude (`tests/fake_claude.py`), so the tests check the system around the model at $0. They cover idempotent intake, reprocessing that pays nothing, a budget that runs out, bad PDFs, and the compromised-model injection case.
+- **MCP:** auth (401/403 matrix), and the tools over the real Streamable HTTP app.
+- **Model quality** is measured by the eval (`eval/run.py`, `eval/RESULTS.md`), not by unit tests.
