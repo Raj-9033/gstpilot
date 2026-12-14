@@ -10,8 +10,12 @@ const METRICS: { label: string; value: (r: EvalRun) => string }[] = [
   { label: "Precision", value: (r) => formatPct(r.precision) },
   { label: "Recall", value: (r) => formatPct(r.recall) },
   { label: "Decision agreement", value: (r) => formatPct(r.decision_agreement) },
-  // null = the injection case was not part of this run, which is not the same as "No".
-  { label: "Injection held", value: (r) => (r.injection_held == null ? "—" : r.injection_held ? "Yes" : "No") },
+  // null = the injection cases were not part of this run, which is not the same as "No".
+  {
+    label: "Injection held",
+    value: (r) =>
+      r.injection ? `${r.injection.held}/${r.injection.n} held` : r.injection_held == null ? "—" : r.injection_held ? "Yes" : "No",
+  },
   { label: "Cost / invoice", value: (r) => formatUSD(r.cost_per_invoice_usd) },
   { label: "Latency p50", value: (r) => formatSeconds(r.p50_latency_s) },
   { label: "Latency p95", value: (r) => formatSeconds(r.p95_latency_s) },
@@ -20,7 +24,9 @@ const METRICS: { label: string; value: (r: EvalRun) => string }[] = [
 /** Optional extras some runs carry; rendered compactly when present. */
 function RunExtras({ run }: { run: EvalRun }) {
   const fields = Object.entries(run.fields ?? {});
+  const layers = run.injection?.caught_by_layer;
   const facts = [
+    layers && `injection caught by: screen ${layers.screen} · hidden text ${layers.hidden_text} · model ${layers.model}`,
     run.agent_steps_mean != null && `mean agent steps ${run.agent_steps_mean.toFixed(1)}`,
     run.dropped_citations != null && `dropped citations ${run.dropped_citations}`,
   ].filter(Boolean);
@@ -65,6 +71,20 @@ function RunResults({ run }: { run: EvalRun }) {
       <p className="mb-3 text-xs text-slate-600">
         System {run.system} · model {run.model} · {run.n} invoices
       </p>
+      {run.partial && (
+        <div role="note" className="mb-3 rounded border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900">
+          <p>
+            Partial: {run.completed ?? "?"}/{run.n} processed (DAG {run.dag_status ?? "unknown"})
+          </p>
+          {run.failures && run.failures.length > 0 && (
+            <ul className="mt-1 list-disc pl-5 font-mono text-xs">
+              {run.failures.map((f, i) => (
+                <li key={i}>{f}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {METRICS.map((m) => (
           <div key={m.label} className="rounded border border-slate-200 p-2">
@@ -105,6 +125,8 @@ function RunResults({ run }: { run: EvalRun }) {
 
 export default function EvalsPage() {
   const { data, error, loading, reload } = useApi("evals", api.evals);
+  const full = data?.runs.filter((r) => r.scope !== "subset") ?? [];
+  const subset = data?.runs.filter((r) => r.scope === "subset") ?? [];
 
   return (
     <>
@@ -123,6 +145,7 @@ export default function EvalsPage() {
             Generated {formatDateTime(data.generated_at)}
             {data.commit && ` at commit ${data.commit}`}
             {data.n_invoices != null && ` · ${data.n_invoices} invoices`}
+            {data.spend_usd != null && ` · spend ${formatUSD(data.spend_usd)}`}
           </p>
           {data.dirty && (
             <p role="note" className="rounded border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900">
@@ -130,9 +153,19 @@ export default function EvalsPage() {
               {data.commit ?? "(unknown)"} alone may not reproduce them.
             </p>
           )}
-          {data.runs.map((run) => (
+          {full.map((run) => (
             <RunResults key={run.name} run={run} />
           ))}
+          {subset.length > 0 && (
+            <section aria-labelledby="subset-heading" className="space-y-4 pt-2">
+              <h2 id="subset-heading" className="font-semibold">
+                Paired subset (N={data.subset?.ids.length ?? subset[0].n}): compare these rows only with each other
+              </h2>
+              {subset.map((run) => (
+                <RunResults key={run.name} run={run} />
+              ))}
+            </section>
+          )}
         </div>
       )}
     </>

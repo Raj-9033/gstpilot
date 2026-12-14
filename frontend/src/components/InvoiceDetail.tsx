@@ -1,17 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, type Finding, type Invoice } from "@/lib/api";
 import { formatDateTime, formatPct, formatUSD } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { AuditTimeline } from "./AuditTimeline";
-import { ClauseButton, ClauseDialog, ClauseText } from "./ClauseDialog";
+import { ClauseButton, ClauseDialog, ClauseText, type Open } from "./ClauseDialog";
 import { ExtractedFields } from "./ExtractedFields";
 import { ReviewPanel } from "./ReviewPanel";
 import { LoadState, Section, StatusChip, td, th } from "./ui";
-
-type Open = (clauseId: string) => void;
 
 function FindingsTable({ findings, onOpen }: { findings: Finding[]; onOpen: Open }) {
   if (findings.length === 0) return <p className="text-sm text-slate-600">All checks passed.</p>;
@@ -81,13 +79,32 @@ export function InvoiceDetail({ id }: { id: string }) {
   const audit = useApi(`audit:${id}`, () => api.audit(id));
   const [clauseId, setClauseId] = useState<string | null>(null);
   const inv = invoice.data;
+  const { reload: reloadInvoice } = invoice;
+  const { reload: reloadAudit } = audit;
+  const refresh = () => {
+    reloadInvoice();
+    reloadAudit();
+  };
+
+  // Follow an invoice that is still being processed; stops on unmount or once it settles.
+  const inProgress = inv?.status === "queued" || inv?.status === "processing";
+  useEffect(() => {
+    if (!inProgress) return;
+    const timer = setInterval(() => {
+      reloadInvoice();
+      reloadAudit();
+    }, 3_000);
+    return () => clearInterval(timer);
+  }, [inProgress, reloadInvoice, reloadAudit]);
 
   if (!inv) return <LoadState loading={invoice.loading} error={invoice.error} onRetry={invoice.reload} />;
 
   // "info" findings (e.g. ABOVE_APPROVAL_LIMIT) send the invoice to a person but are not failures.
   const failures = (inv.findings ?? []).filter((f) => f.severity !== "info");
   const notices = (inv.findings ?? []).filter((f) => f.severity === "info");
-  const refreshable = inv.status === "queued" || inv.status === "processing" || inv.status === "paused";
+  const refreshable = inProgress || inv.status === "paused";
+  const settled = inv.status === "approved" || inv.status === "rejected";
+  const reloadError = invoice.error ?? audit.error;
 
   return (
     <article className="space-y-4">
@@ -106,6 +123,14 @@ export function InvoiceDetail({ id }: { id: string }) {
           {formatDateTime(inv.processed_at)}
         </p>
       </header>
+      {reloadError && (
+        <p role="alert" className="text-sm text-red-800">
+          Could not refresh: {reloadError.message}{" "}
+          <button type="button" onClick={refresh} className="font-medium underline">
+            Retry
+          </button>
+        </p>
+      )}
 
       {inv.source === "upload" && (
         <p className="rounded border border-slate-200 bg-white p-3 text-sm text-slate-700">
@@ -119,6 +144,21 @@ export function InvoiceDetail({ id }: { id: string }) {
             <ClauseButton id="AP-6.3" onOpen={setClauseId} />
             ).
           </p>
+          {inv.extraction.signals && (
+            <p className="mt-1 text-xs">
+              Flagged by:{" "}
+              {(
+                [
+                  ["screen", "screening"],
+                  ["hidden_text", "hidden text check"],
+                  ["model", "model"],
+                ] as const
+              )
+                .filter(([k]) => inv.extraction?.signals?.[k])
+                .map(([, label]) => label)
+                .join(", ") || "none of the layers"}
+            </p>
+          )}
           {inv.extraction.instructions_text && (
             <blockquote className="mt-2 border-l-4 border-red-300 pl-3 font-mono text-xs">
               {inv.extraction.instructions_text}
@@ -131,7 +171,7 @@ export function InvoiceDetail({ id }: { id: string }) {
           {inv.status === "paused"
             ? `Processing is paused${inv.error ? `: ${inv.error}` : ""}. This is not a failure.`
             : `This invoice is still ${inv.status}.`}{" "}
-          <button type="button" onClick={invoice.reload} className="font-medium underline">
+          <button type="button" onClick={refresh} className="font-medium underline">
             Refresh
           </button>
         </p>
@@ -184,13 +224,14 @@ export function InvoiceDetail({ id }: { id: string }) {
                 needsToken={inv.source === "upload"}
                 review={inv.review}
                 onOpenClause={setClauseId}
-                onDecided={() => {
-                  invoice.reload();
-                  audit.reload();
-                }}
+                onDecided={refresh}
               />
             ) : (
-              <p className="text-sm text-slate-600">No human review was required for this invoice.</p>
+              <p className="text-sm text-slate-600">
+                {settled
+                  ? "No human review was required for this invoice."
+                  : "Not reviewed yet: the invoice hasn't been processed."}
+              </p>
             )}
           </Section>
           <Section title="Audit trail">

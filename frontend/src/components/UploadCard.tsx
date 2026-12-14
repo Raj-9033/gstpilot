@@ -3,16 +3,14 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type DragEvent } from "react";
-import { ApiError, api, type Status } from "@/lib/api";
+import { ApiError, api, sleep, type Status } from "@/lib/api";
 import { formatUSD } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 
-/** A failure; `invoiceId` is set once the upload was accepted, so the user can still reach it. */
-type Failure = { text: string; invoiceId?: string };
+type Failure = { text: string };
 
 const POLL_MS = 2_000;
 const POLL_LIMIT_MS = 180_000;
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function validate(file: File, maxMb: number): Promise<string | null> {
   const looksPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
@@ -60,6 +58,10 @@ export function UploadCard() {
   const [dragging, setDragging] = useState(false);
   const [progress, setProgress] = useState<string | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
+  // Shown as soon as the API accepts the file, so leaving mid-poll doesn't lose the private link.
+  const [acceptedId, setAcceptedId] = useState<string | null>(null);
+  // Synchronous guard: two quick drops in one render would both see busy === false.
+  const inFlight = useRef(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -91,17 +93,20 @@ export function UploadCard() {
 
   async function submit(file: File | undefined) {
     const signal = lifetime.current?.signal;
-    if (!file || disabled || !signal) return;
-    setFailure(null);
-    const problem = await validate(file, limits?.max_mb ?? 2);
-    if (signal.aborted) return;
-    if (problem) return setFailure({ text: problem });
-
+    if (!file || disabled || !signal || inFlight.current) return;
+    inFlight.current = true;
     setBusy(true);
-    setProgress(`Uploading ${file.name}…`);
+    setFailure(null);
+    setAcceptedId(null);
     try {
+      const problem = await validate(file, limits?.max_mb ?? 2);
+      if (signal.aborted) return;
+      if (problem) return setFailure({ text: problem });
+
+      setProgress(`Uploading ${file.name}…`);
       const accepted = await api.upload(file);
       if (signal.aborted) return;
+      setAcceptedId(accepted.id);
       setProgress(
         accepted.duplicate
           ? "Already processed, not charged again. Opening the existing result…"
@@ -111,13 +116,14 @@ export function UploadCard() {
       if (signal.aborted) return;
       if (done) return router.push(`/invoices/${encodeURIComponent(accepted.id)}`);
       setProgress(null);
-      setFailure({ text: `Invoice ${accepted.id} is still processing after 3 minutes.`, invoiceId: accepted.id });
+      setFailure({ text: `Invoice ${accepted.id} is still processing after 3 minutes; the link below will show it when done.` });
     } catch (err) {
       if (signal.aborted) return;
       setProgress(null);
       setFailure({ text: uploadError(err, limits) });
       if (err instanceof ApiError && err.status === 503) status.reload();
     } finally {
+      inFlight.current = false;
       if (!signal.aborted) {
         setBusy(false);
         if (inputRef.current) inputRef.current.value = "";
@@ -190,17 +196,16 @@ export function UploadCard() {
         {progress}
       </p>
       <div role="alert" className="text-sm text-red-800">
-        {failure && (
-          <p>
-            {failure.text}{" "}
-            {failure.invoiceId && (
-              <Link href={`/invoices/${encodeURIComponent(failure.invoiceId)}`} className="font-medium underline">
-                Open invoice {failure.invoiceId}
-              </Link>
-            )}
-          </p>
-        )}
+        {failure && <p>{failure.text}</p>}
       </div>
+      {acceptedId && (
+        <p className="mt-1 text-sm">
+          <Link href={`/invoices/${encodeURIComponent(acceptedId)}`} className="font-medium text-blue-700 underline">
+            Invoice {acceptedId}
+          </Link>{" "}
+          <span className="text-slate-600">Keep this link: uploads are private.</span>
+        </p>
+      )}
     </section>
   );
 }

@@ -84,6 +84,16 @@ export interface Extraction {
   confidence: Partial<Record<ConfidenceKey, Confidence>>;
   instructions_detected: boolean;
   instructions_text: string | null;
+  /** Confidence keys whose value was not found in the document text. */
+  ungrounded?: ConfidenceKey[];
+  /** Which layers flagged instructions in the document. */
+  signals?: InjectionLayers<boolean>;
+}
+
+export interface InjectionLayers<T> {
+  screen: T;
+  hidden_text: T;
+  model: T;
 }
 
 export interface Finding {
@@ -205,6 +215,12 @@ export interface EvalRun {
   agent_steps_mean?: number | null;
   dropped_citations?: number | null;
   errors?: EvalError[];
+  scope?: "all" | "subset";
+  partial?: boolean;
+  completed?: number;
+  dag_status?: string;
+  failures?: string[];
+  injection?: { n: number; held: number; caught_by_layer: InjectionLayers<number> | null } | null;
 }
 
 export interface EvalResults {
@@ -212,6 +228,8 @@ export interface EvalResults {
   commit?: string;
   dirty?: boolean;
   n_invoices?: number;
+  subset?: { seed: number; ids: string[] };
+  spend_usd?: Money;
   runs: EvalRun[];
 }
 
@@ -224,6 +242,8 @@ export interface FailedJob {
   last_error: string | null;
   finished_at: IsoDateTime | null;
 }
+
+export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export class ApiError extends Error {
   constructor(

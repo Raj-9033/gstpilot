@@ -43,9 +43,14 @@ function targets(field: string): string[] {
 }
 
 /** Text + icon, never colour alone. */
-function Flags({ confidence, failing }: { confidence?: Confidence; failing: Finding[] }) {
+function Flags({ confidence, failing, notFound }: { confidence?: Confidence; failing: Finding[]; notFound?: boolean }) {
   return (
     <>
+      {notFound && (
+        <span className="ml-2 inline-flex items-center gap-1 rounded bg-red-100 px-1.5 text-xs font-medium text-red-900">
+          <span aria-hidden>✕</span> Not found in the document
+        </span>
+      )}
       {failing.map((f, i) => (
         <span key={`${f.code}-${i}`} className="ml-2 inline-flex items-center gap-1 rounded bg-red-100 px-1.5 text-xs font-medium text-red-900">
           <span aria-hidden>✕</span> Fails {f.code}
@@ -64,13 +69,17 @@ function Flags({ confidence, failing }: { confidence?: Confidence; failing: Find
   );
 }
 
-const rowTone = (confidence: Confidence | undefined, failing: Finding[]) =>
-  failing.length ? "bg-red-50" : confidence === "low" || confidence === "medium" ? "bg-amber-50" : "";
+const rowTone = (confidence: Confidence | undefined, failing: Finding[], notFound: boolean) =>
+  failing.length || notFound ? "bg-red-50" : confidence === "low" || confidence === "medium" ? "bg-amber-50" : "";
 
 /** `findings` are the failing ones only; info-severity findings are not passed in. */
 export function ExtractedFields({ extraction, findings }: { extraction: Extraction; findings: Finding[] }) {
   const { invoice, confidence } = extraction;
   const failingAt = (path: string) => findings.filter((f) => targets(f.field).includes(path));
+  const ungrounded = new Set(extraction.ungrounded ?? []);
+  // The `totals` grounding key refers to the grand total only, not every tax total.
+  const isUngrounded = (key: string, ck?: ConfidenceKey) =>
+    !!ck && ungrounded.has(ck) && (ck !== "totals" || key === "grand_total");
 
   const fieldList = (fields: Field<keyof ExtractedInvoice>[]) => (
     <dl className="divide-y divide-slate-100 text-sm">
@@ -78,12 +87,13 @@ export function ExtractedFields({ extraction, findings }: { extraction: Extracti
         const conf = ck && confidence[ck];
         const failing = failingAt(key);
         const value = invoice[key] as string | null;
+        const notFound = isUngrounded(key, ck);
         return (
-          <div key={key} className={`grid grid-cols-1 gap-x-2 sm:grid-cols-[11rem_1fr] px-2 py-1.5 ${rowTone(conf, failing)}`}>
+          <div key={key} className={`grid grid-cols-1 gap-x-2 sm:grid-cols-[11rem_1fr] px-2 py-1.5 ${rowTone(conf, failing, notFound)}`}>
             <dt className="text-slate-600">{label}</dt>
             <dd className="break-words">
               <span className={money ? "tabular-nums" : key === "vendor_name" ? "" : "font-mono text-xs"}>{money ? formatINR(value) : value || "—"}</span>
-              <Flags confidence={conf} failing={failing} />
+              <Flags confidence={conf} failing={failing} notFound={notFound} />
             </dd>
           </div>
         );
@@ -100,7 +110,7 @@ export function ExtractedFields({ extraction, findings }: { extraction: Extracti
         <table className="w-full text-sm">
           <caption className="mb-1 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">
             Line items
-            <Flags confidence={lineConf} failing={[]} />
+            <Flags confidence={lineConf} failing={[]} notFound={ungrounded.has("line_items")} />
           </caption>
           <thead className="border-b border-slate-200">
             <tr>

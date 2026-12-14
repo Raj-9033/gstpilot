@@ -6,7 +6,7 @@ import { api } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
 import { LoadState } from "./ui";
 
-type Open = (clauseId: string) => void;
+export type Open = (clauseId: string) => void;
 
 export function ClauseButton({ id, onOpen }: { id: string; onOpen: Open }) {
   return (

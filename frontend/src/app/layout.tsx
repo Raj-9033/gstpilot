@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Suspense } from "react";
+import { NavLink } from "@/components/NavLink";
 import { ServerGate } from "@/components/ServerGate";
 import "./globals.css";
 
@@ -35,9 +37,16 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             <ul className="flex flex-wrap gap-4 text-sm">
               {NAV.map((item) => (
                 <li key={item.href}>
-                  <Link href={item.href} className="text-slate-600 hover:text-slate-900">
-                    {item.label}
-                  </Link>
+                  {/* usePathname is request data: the plain link is the static fallback. */}
+                  <Suspense
+                    fallback={
+                      <Link href={item.href} className="text-slate-600 hover:text-slate-900">
+                        {item.label}
+                      </Link>
+                    }
+                  >
+                    <NavLink href={item.href}>{item.label}</NavLink>
+                  </Suspense>
                 </li>
               ))}
             </ul>

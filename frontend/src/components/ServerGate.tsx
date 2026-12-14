@@ -1,14 +1,13 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { OFFLINE_EVENT, api } from "@/lib/api";
+import { OFFLINE_EVENT, api, sleep } from "@/lib/api";
 import { ServerReady } from "@/lib/useApi";
 
 type Phase = "checking" | "waking" | "ready" | "down";
 
 const SLOW_MS = 2_000; // show the waking message if /healthz hasn't answered by then
 const GIVE_UP_MS = 90_000; // Render free-tier cold starts take about a minute
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**
  * Waits for /healthz (retrying with exponential backoff) before data loads. Children still render,

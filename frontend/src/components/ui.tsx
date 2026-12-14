@@ -72,3 +72,33 @@ export function Empty({ children }: { children: ReactNode }) {
 
 export const th = "px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-slate-600";
 export const td = "px-3 py-2 align-top";
+
+/** Bordered, horizontally scrollable table with a header row; children are the <tr> rows. */
+export function TableCard({
+  columns,
+  rightAligned = [],
+  busy,
+  children,
+}: {
+  columns: string[];
+  rightAligned?: string[];
+  busy?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+      <table className="w-full text-sm" aria-busy={busy}>
+        <thead className="border-b border-slate-200 bg-slate-50">
+          <tr>
+            {columns.map((c) => (
+              <th key={c} className={`${th} ${rightAligned.includes(c) ? "text-right" : ""}`}>
+                {c}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-slate-100">{children}</tbody>
+      </table>
+    </div>
+  );
+}

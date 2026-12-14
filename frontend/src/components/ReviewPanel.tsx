@@ -49,6 +49,7 @@ export function ReviewPanel({
         setError(err instanceof Error ? err.message : "Could not record the decision.");
       }
     } finally {
+      setToken(""); // never keep the token past one attempt
       setSubmitting(false);
     }
   }
@@ -120,7 +121,9 @@ export function ReviewPanel({
               <input
                 id="approver-token"
                 type="password"
-                autoComplete="off"
+                autoComplete="one-time-code"
+                data-1p-ignore
+                data-lpignore="true"
                 value={token}
                 onChange={(e) => setToken(e.target.value)}
                 aria-describedby="token-help"
