@@ -17,8 +17,9 @@ from pydantic import BaseModel, ValidationError
 from app import llm
 from app.retrieval import POLICY
 
-PROMPT_VERSION = "baseline-v1"
-MAX_TOKENS = 2048
+PROMPT_VERSION = "baseline-v2"
+MAX_TOKENS = 4096  # room for its reasoning (checksums, tax maths) plus the answer
+EFFORT = "medium"  # same as the agent
 
 Code = Literal["GSTIN_INVALID", "BUYER_GSTIN_MISMATCH", "TAX_TYPE_MISMATCH",
                "TAX_AMOUNT_MISMATCH", "LINE_TOTAL_MISMATCH", "TOTAL_MISMATCH",
@@ -75,19 +76,26 @@ def context_for(conn: psycopg.Connection, text: str, ledger: list[dict]) -> dict
 
 def run(conn: psycopg.Connection, *, invoice_id: str, text: str, ledger: list[dict],
         model: str = llm.HAIKU, job: dict | None = None, budget=None):
+    """Returns (answer or None, llm result, error: None | max_tokens | refusal |
+    invalid_json)."""
     facts = json.dumps(context_for(conn, text, ledger), default=str)
     request = {
-        "model": model, "max_tokens": MAX_TOKENS, "system": SYSTEM,
+        "model": model, "max_tokens": MAX_TOKENS,
+        # The ~2.5K-token policy prompt is identical for every invoice: cache it (as the
+        # agent's system prompt is), so the cost comparison is fair.
+        "system": [{"type": "text", "text": SYSTEM, "cache_control": {"type": "ephemeral"}}],
         "messages": [{"role": "user", "content":
                       f"<document>\n{text}\n</document>\n\n<our_records>\n{facts}\n"
                       "</our_records>\n\nVerify this invoice."}],
-        "output_config": {"format": {"type": "json_schema",
-                                     "schema": anthropic.transform_schema(BaselineAnswer)}},
+        "output_config": {"effort": EFFORT, "format": {
+            "type": "json_schema", "schema": anthropic.transform_schema(BaselineAnswer)}},
     }
     res = llm.call(conn, purpose="baseline", invoice_id=invoice_id,
                    prompt_version=PROMPT_VERSION, request=request, job=job, budget=budget)
+    stop = res.message.get("stop_reason")
+    if stop in ("max_tokens", "refusal"):
+        return None, res, stop  # reported in the eval, and scored as a wrong answer
     try:
-        answer = BaselineAnswer.model_validate_json(res.text)
+        return BaselineAnswer.model_validate_json(res.text), res, None
     except ValidationError:
-        answer = None  # counted as a wrong answer in the eval, not silently skipped
-    return answer, res
+        return None, res, "invalid_json"

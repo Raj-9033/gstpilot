@@ -19,10 +19,15 @@ from psycopg.types.json import Jsonb
 HAIKU = "claude-haiku-5-5"
 SONNET = "claude-sonnet-5-5"
 
-# USD per million tokens: (input, output). From the official pricing page, Dec 2026; Haiku
-# rates are for prompts up to 100K tokens (ours are ~2-6K). Cache reads 0.1x input, cache
-# writes 1.25x input (5-minute TTL).
-PRICES = {HAIKU: (Decimal("0.10"), Decimal("0.50")), SONNET: (Decimal("2.00"), Decimal("10.00"))}
+# USD per million tokens: (input, output, cache read, 5-minute cache write), from
+# platform.claude.com/docs/en/about-claude/pricing (checked 2026-12-14). Haiku 5.5 prices are
+# for prompts up to 100K tokens; ours are a few thousand (above 100K it costs 5x).
+PRICES = {
+    HAIKU: (Decimal("0.10"), Decimal("0.50"), Decimal("0.01"), Decimal("0.125")),
+    SONNET: (Decimal("2.00"), Decimal("10.00"), Decimal("0.10"), Decimal("2.50")),
+}
+TOKENS_PER_PDF_PAGE = 3000  # documented ballpark for a page sent as a PDF document
+MAX_PDF_PAGES = 3  # uploads are limited to 3 pages
 
 _client: anthropic.Anthropic | None = None
 
@@ -48,11 +53,11 @@ class Result:
 
 
 def cost(model: str, usage: dict) -> Decimal:
-    inp, out = PRICES[model]
-    tokens_in = (Decimal(usage["input_tokens"])
-                 + Decimal(usage.get("cache_read_input_tokens") or 0) * Decimal("0.1")
-                 + Decimal(usage.get("cache_creation_input_tokens") or 0) * Decimal("1.25"))
-    return (tokens_in * inp + Decimal(usage["output_tokens"]) * out) / 1_000_000
+    inp, out, read, write = PRICES[model]
+    return (Decimal(usage["input_tokens"]) * inp
+            + Decimal(usage.get("cache_read_input_tokens") or 0) * read
+            + Decimal(usage.get("cache_creation_input_tokens") or 0) * write
+            + Decimal(usage["output_tokens"]) * out) / 1_000_000
 
 
 def cache_key(request: dict) -> str:
@@ -66,30 +71,51 @@ def call(conn: psycopg.Connection, *, purpose: str, invoice_id: str | None,
     `budget` (costguard.Budget) is used only on a cache miss: reserve an upper-bound
     estimate before the call (may raise BudgetExceeded), settle to the real cost after."""
     key = cache_key(request)
+    hit = _cached(conn, key)
+    if hit:
+        return hit
+    # One payer per request: a second run of the same job (e.g. after a lease expired)
+    # waits here, then finds the first run's response in the cache instead of paying again.
+    lock = conn.execute("SELECT hashtextextended(%s, 0) AS k", (key,)).fetchone()["k"]
+    conn.execute("SELECT pg_advisory_lock(%s)", (lock,))
+    try:
+        hit = _cached(conn, key)
+        if hit:
+            return hit
+        return _pay(conn, key, purpose=purpose, invoice_id=invoice_id,
+                    prompt_version=prompt_version, request=request, job=job, budget=budget)
+    finally:
+        conn.execute("SELECT pg_advisory_unlock(%s)", (lock,))
+
+
+def _cached(conn: psycopg.Connection, key: str) -> Result | None:
     row = conn.execute("SELECT response, cost_usd, latency_ms FROM llm_calls WHERE cache_key = %s",
                        (key,)).fetchone()
-    if row:
-        # Already paid for once: costs nothing now.
-        return Result(row["response"], Decimal(0), row["cost_usd"], row["latency_ms"],
-                      cached=True)
+    # Already paid for once: costs nothing now.
+    return Result(row["response"], Decimal(0), row["cost_usd"], row["latency_ms"],
+                  cached=True) if row else None
 
+
+def _pay(conn, key, *, purpose, invoice_id, prompt_version, request, job, budget) -> Result:
     est = estimate(request)
     if budget:
         budget.reserve(est)
     t0 = time.monotonic()
     try:
         msg = client().messages.create(**request)
+    except anthropic.APITimeoutError:
+        if budget:
+            budget.settle(est, est)  # may have been billed: count the estimate, never $0
+        raise
     except BaseException:
         if budget:
-            budget.settle(est, Decimal(0))  # not billed: release the reservation
+            budget.settle(est, Decimal(0))  # rejected before running: not billed
         raise
     latency_ms = int((time.monotonic() - t0) * 1000)
     data = msg.to_dict()
     c = cost(request["model"], data["usage"])
-    if budget:
-        budget.settle(est, c)
     u = data["usage"]
-    with conn.transaction():
+    with conn.transaction():  # the response and its spend are recorded together, or neither
         conn.execute("""
             INSERT INTO llm_calls (cache_key, purpose, invoice_id, model, prompt_version,
                 input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd,
@@ -100,16 +126,29 @@ def call(conn: psycopg.Connection, *, purpose: str, invoice_id: str | None,
              u["output_tokens"], u.get("cache_read_input_tokens") or 0,
              u.get("cache_creation_input_tokens") or 0, c, latency_ms,
              job["id"] if job else None, job["attempts"] if job else None, Jsonb(data)))
+        if budget:
+            budget.settle(est, c)
     return Result(data, c, c, latency_ms, cached=False)
 
 
 def estimate(request: dict) -> Decimal:
-    """Upper-bound cost before calling: ~4 characters per input token, plus max_tokens of
-    output. Deliberately pessimistic, so a budget check never under-reserves."""
-    chars = len(json.dumps([request.get("system"), request.get("messages"),
-                            request.get("tools"), request.get("output_config")], default=str))
-    inp, out = PRICES[request["model"]]
-    return (Decimal(chars) / 4 * inp + Decimal(request["max_tokens"]) * out) / 1_000_000
+    """Upper-bound cost before calling, so a budget check never under-reserves: ~3
+    characters per input token (digit-heavy JSON tokenises densely), every input token
+    priced as a cache write (the dearest input rate), a PDF document as the maximum page
+    count, plus max_tokens of output."""
+    pdf_tokens, msgs = 0, []
+    for m in request.get("messages", []):
+        content = m["content"]
+        if isinstance(content, list):
+            docs = [b for b in content if isinstance(b, dict) and b.get("type") == "document"]
+            pdf_tokens += len(docs) * TOKENS_PER_PDF_PAGE * MAX_PDF_PAGES
+            content = [b for b in content if b not in docs]
+        msgs.append(content)
+    chars = len(json.dumps([request.get("system"), msgs, request.get("tools"),
+                            request.get("output_config")], default=str))
+    _, out, _, write = PRICES[request["model"]]
+    tokens_in = Decimal(chars) / 3 + pdf_tokens
+    return (tokens_in * write + Decimal(request["max_tokens"]) * out) / 1_000_000
 
 
 def total_spend(conn: psycopg.Connection) -> Decimal:

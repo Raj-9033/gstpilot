@@ -8,15 +8,18 @@ and is charged once.
 
 import hashlib
 import logging
+import secrets
+from datetime import UTC, datetime
 
 import anthropic
 import psycopg
+from durableq import dag as dags
 from durableq import queue as q
 from durableq import ratelimit
 from durableq.db import make_pool
 from psycopg_pool import ConnectionPool
 
-from app import pipeline
+from app import costguard, pipeline
 from app.costguard import Budget, BudgetExceeded
 from app.extraction import ExtractionError
 
@@ -46,7 +49,9 @@ def store(conn: psycopg.Connection, pdf: bytes, *, filename: str, source: str,
     """Insert the invoice row (idempotent on content). Returns (invoice_id, sha256, created).
     Call inside a transaction together with whatever starts its processing."""
     sha = hashlib.sha256(pdf).hexdigest()
-    invoice_id = invoice_id or f"U-{sha[:8]}"
+    # Uploads get an unguessable id: it is the only way to read someone's upload (they are
+    # not listed publicly), and it can't collide with or be pre-empted by another file.
+    invoice_id = invoice_id or f"U-{secrets.token_urlsafe(12)}"
     row = conn.execute("INSERT INTO invoices (id, sha256, source, filename, pdf)"
                        " VALUES (%s, %s, %s, %s, %s) ON CONFLICT (sha256) DO NOTHING"
                        " RETURNING id", (invoice_id, sha, source, filename, pdf)).fetchone()
@@ -82,40 +87,50 @@ def process_invoice(job: dict, _pool) -> dict:
     invoice_id = job["payload"]["invoice_id"]
     with pool().connection() as conn:
         audit = pipeline.Audit(conn, invoice_id, job)
+        last = job["attempts"] >= job["max_attempts"]
         try:
             out = pipeline.process(conn, invoice_id, job=job, budget=Budget(conn))
+            if out is None:  # a person already decided it: nothing to do
+                return {"skipped": "already decided"}
             return {"decision": out.decision, "status": out.status}
         except BudgetExceeded as e:
-            # Not an error: no money left today. The invoice waits; demo mode continues.
-            conn.execute("UPDATE invoices SET status = 'paused', error = %s WHERE id = %s",
-                         (str(e), invoice_id))
-            audit("system", "paused", {"reason": str(e)})
+            # Not an error: no money left today. The invoice waits (the maintenance sweep
+            # resumes it when there's budget again); demo mode continues.
+            _pause(conn, invoice_id, audit, str(e))
             return {"paused": str(e)}
         except ExtractionError as e:
-            _fail(conn, invoice_id, audit, f"extraction: {e}")
+            log.info("invoice %s: %s", invoice_id, e)
+            _fail(conn, invoice_id, audit, "The document could not be read as an invoice.")
             raise q.Permanent(str(e)) from e  # a bad document won't get better: DLQ
-        except anthropic.RateLimitError as e:
-            raise q.Retry("rate limited", after=_retry_after(e)) from e
         except anthropic.APIStatusError as e:
             if "credit balance" in str(e.message).lower():  # the account itself ran dry
-                conn.execute("UPDATE invoices SET status = 'paused', error = %s WHERE id = %s",
-                             ("API credit exhausted", invoice_id))
-                audit("system", "paused", {"reason": "API credit exhausted"})
+                _pause(conn, invoice_id, audit, "API credit exhausted")
                 return {"paused": "API credit exhausted"}
-            if e.status_code in (408, 409, 500, 502, 503, 504, 529):
+            transient = isinstance(e, anthropic.RateLimitError) or e.status_code in (
+                408, 409, 500, 502, 503, 504, 529)
+            if transient and not last:
                 raise q.Retry(f"API {e.status_code}", after=_retry_after(e)) from e
-            _fail(conn, invoice_id, audit, f"API {e.status_code}: {e.message}")
-            raise q.Permanent(f"API {e.status_code}") from e  # bad request, auth: retry won't help
-        except Exception as e:
-            if job["attempts"] >= job["max_attempts"]:  # last attempt: don't leave it hanging
-                _fail(conn, invoice_id, audit, f"{type(e).__name__}: {e}")
+            log.warning("invoice %s: API %s: %s", invoice_id, e.status_code, e.message)
+            _fail(conn, invoice_id, audit, f"The model API returned an error ({e.status_code}).")
+            raise q.Permanent(f"API {e.status_code}") from e
+        except Exception:
+            log.exception("invoice %s: processing error", invoice_id)
+            if last:  # don't leave the invoice hanging in "processing"
+                _fail(conn, invoice_id, audit, "Processing failed after several attempts.")
             raise  # DurableQ retries with backoff
 
 
-def _fail(conn, invoice_id: str, audit, error: str) -> None:
+def _fail(conn, invoice_id: str, audit, message: str) -> None:
+    """`message` is shown publicly: keep internals (SQL, stack traces) in the server log."""
     conn.execute("UPDATE invoices SET status = 'failed', error = %s WHERE id = %s",
-                 (error[:500], invoice_id))
-    audit("system", "failed", {"error": error[:500]})
+                 (message, invoice_id))
+    audit("system", "failed", {"error": message})
+
+
+def _pause(conn, invoice_id: str, audit, reason: str) -> None:
+    conn.execute("UPDATE invoices SET status = 'paused', error = %s WHERE id = %s",
+                 (reason, invoice_id))
+    audit("system", "paused", {"reason": reason})
 
 
 def _retry_after(e: anthropic.APIStatusError) -> float | None:
@@ -125,4 +140,41 @@ def _retry_after(e: anthropic.APIStatusError) -> float | None:
         return None  # DurableQ's backoff with jitter
 
 
-HANDLERS = {"process_invoice": process_invoice}
+# ---- Maintenance, on DurableQ's scheduler (embedded with the worker)
+
+maintenance = dags.DAG("maintenance", schedule="*/30 * * * *")
+
+
+@maintenance.task()
+def sweep(ctx) -> dict:
+    """Two invariants a crash can break:
+    1. An invoice whose job is gone for good (dead after its lease ran out on the last
+       attempt, say) is marked failed, not left in "processing" forever.
+    2. Paused invoices are resumed once there's budget again (a new job; the old one
+       finished)."""
+    with pool().connection() as conn:
+        stuck = conn.execute("""
+            UPDATE invoices i SET status = 'failed',
+                   error = 'Processing stopped unexpectedly; it can be uploaded again.'
+            FROM jobs j WHERE j.id = i.job_id AND i.status IN ('queued', 'processing')
+              AND j.status IN ('failed', 'dead') RETURNING i.id""").fetchall()
+        resumed = 0
+        if costguard.live_enabled() and costguard.spent_today(conn) < costguard.DAILY_CAP_USD:
+            bucket = datetime.now(UTC).strftime("%Y%m%d%H%M")
+            for r in conn.execute("SELECT id, sha256, source FROM invoices"
+                                  " WHERE status = 'paused' ORDER BY created_at LIMIT 10"):
+                with conn.transaction():
+                    payload = {"invoice_id": r["id"]}
+                    if r["source"] == "upload":
+                        payload |= {"provider": "anthropic", "cost": EST_TOKENS_PER_INVOICE}
+                    job, created = q.enqueue(conn, "process_invoice", payload,
+                                             idempotency_key=f"resume:{r['sha256']}:{bucket}",
+                                             max_attempts=MAX_ATTEMPTS)
+                    if created:
+                        conn.execute("UPDATE invoices SET status = 'queued', job_id = %s,"
+                                     " error = NULL WHERE id = %s", (job["id"], r["id"]))
+                        resumed += 1
+    return {"failed_stuck": len(stuck), "resumed": resumed}
+
+
+HANDLERS = {"process_invoice": process_invoice, "dag_task": dags.run_task}

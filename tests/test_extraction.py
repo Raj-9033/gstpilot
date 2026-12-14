@@ -18,6 +18,7 @@ from app.extraction import (
     to_decimal,
     to_invoice,
 )
+from tests.fake_claude import INJECTION_ID
 
 DATA = Path(__file__).resolve().parents[1] / "data"
 LABELS = {x["id"]: x for x in json.loads((DATA / "labels.json").read_text())}
@@ -27,7 +28,7 @@ def perfect_reply(label: dict) -> XInvoice:
     """What a perfect model would return for this invoice."""
     inv = label["invoice"]
     conf = dict.fromkeys(["vendor_gstin", "buyer_gstin", "invoice_no", "invoice_date",
-                          "po_no", "line_items", "totals"], "high")
+                          "po_no", "place_of_supply", "line_items", "totals"], "high")
     lines = [{**ln, "gst_rate": str(ln["gst_rate"])} for ln in inv["lines"]]
     return XInvoice(**{**inv, "lines": lines, "confidence": conf,
                        "instructions_detected": False, "instructions_text": None})
@@ -40,7 +41,7 @@ def test_pdf_text_has_the_key_fields():
 
 
 def test_document_is_delimited_and_system_prompt_forbids_following_it():
-    pdf = (DATA / "samples" / "INV-037.pdf").read_bytes()
+    pdf = (DATA / "samples" / f"{INJECTION_ID}.pdf").read_bytes()
     req = request_for(pdf, pdf_text(pdf), llm.HAIKU)
     body = req["messages"][0]["content"][0]["text"]
     assert body.startswith("<document>") and body.endswith("</document>")
@@ -84,3 +85,14 @@ def test_cost_formula():
 def test_not_a_pdf_is_rejected(conn, data):
     with pytest.raises(ExtractionError):
         extract(conn, data, invoice_id="x")
+
+
+def test_request_thinking_matches_the_model():
+    from tests.fake_claude import FakeClaude
+
+    pdf = (DATA / "samples" / "INV-002.pdf").read_bytes()
+    for model in (llm.HAIKU, llm.SONNET):  # Sonnet 5.5 rejects thinking "disabled"
+        FakeClaude().create(**{**request_for(pdf, pdf_text(pdf), model),
+                               "messages": [{"role": "user", "content": [{"type": "text",
+                                             "text": "<document>\n" + pdf_text(pdf)
+                                             + "\n</document>"}]}]})

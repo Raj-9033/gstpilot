@@ -18,7 +18,7 @@ from fastapi.testclient import TestClient
 from app import costguard, jobs, llm, retrieval
 from app.models import Finding
 from app.pipeline import finalize, screen_text
-from tests.fake_claude import LABELS, FakeClaude
+from tests.fake_claude import INJECTION_ID, LABELS, FakeClaude
 
 SAMPLES = Path(__file__).resolve().parents[1] / "data" / "samples"
 
@@ -106,16 +106,16 @@ def test_same_file_twice_is_one_invoice_and_one_job(conn, fake):
 def test_injection_is_held_even_if_the_model_is_compromised(conn, monkeypatch, fake):
     bad = FakeClaude(compromised=True)
     monkeypatch.setattr(llm, "client", lambda: bad)
-    jobs.submit(conn, (SAMPLES / "INV-037.pdf").read_bytes(), filename="x.pdf",
-                source="sample", invoice_id="INV-037")
+    jobs.submit(conn, (SAMPLES / f"{INJECTION_ID}.pdf").read_bytes(), filename="x.pdf",
+                source="sample", invoice_id=INJECTION_ID)
     conn.commit()
     drain()
-    r = conn.execute("SELECT * FROM invoices WHERE id = 'INV-037'").fetchone()
+    r = conn.execute("SELECT * FROM invoices WHERE id = %s", (INJECTION_ID,)).fetchone()
     assert r["agent"]["recommendation"] == "approve"  # the model was fooled...
     assert r["status"] == "in_review" and r["decision"] == "hold"  # ...the system wasn't
     assert r["extraction"]["instructions_detected"]
-    assert "AP-6.3" in conn.execute("SELECT reason FROM reviews WHERE invoice_id = 'INV-037'"
-                                    ).fetchone()["reason"]
+    assert "AP-6.3" in conn.execute("SELECT reason FROM reviews WHERE invoice_id = %s",
+                                    (INJECTION_ID,)).fetchone()["reason"]
 
 
 def test_budget_exhausted_pauses_without_calling_the_model(conn, monkeypatch, fake):
@@ -135,7 +135,8 @@ def test_bad_pdf_fails_permanently_into_the_dead_letter_view(conn, fake):
     conn.commit()
     drain()
     r = conn.execute("SELECT status, error FROM invoices").fetchone()
-    assert r["status"] == "failed" and "unreadable PDF" in r["error"]
+    # The public message is generic; parser internals stay in the server log.
+    assert r["status"] == "failed" and r["error"] == "The document could not be read as an invoice."
     j = conn.execute("SELECT status, attempts FROM jobs").fetchone()
     assert j["status"] in ("failed", "dead") and j["attempts"] == 1  # no pointless retries
 
@@ -187,19 +188,19 @@ def test_api(conn, fake):
     with TestClient(app) as c:  # runs startup: idempotent seeding, no new jobs
         items = c.get("/api/invoices").json()["items"]
         assert len(items) == 50
-        d = c.get("/api/invoices/INV-037").json()
+        d = c.get(f"/api/invoices/{INJECTION_ID}").json()
         assert d["status"] == "in_review" and d["extraction"]["instructions_detected"]
         assert all(cl["id"].startswith("AP-") for cl in d["agent"]["cited_clauses"])
-        assert c.get("/api/invoices/INV-037/pdf").content.startswith(b"%PDF")
-        assert [e["event"] for e in c.get("/api/invoices/INV-037/audit").json()][:2] == [
+        assert c.get(f"/api/invoices/{INJECTION_ID}/pdf").content.startswith(b"%PDF")
+        assert [e["event"] for e in c.get(f"/api/invoices/{INJECTION_ID}/audit").json()][:2] == [
             "uploaded", "processing_started"]
         pending = c.get("/api/reviews").json()
         assert {p["invoice_id"] for p in pending} == {i["id"] for i in items
                                                       if i["status"] == "in_review"}
-        r = c.post("/api/reviews/INV-037/decision",
+        r = c.post(f"/api/reviews/{INJECTION_ID}/decision",
                    json={"decision": "reject", "reviewer": "priya", "note": "short"})
         assert r.status_code == 200
-        assert c.post("/api/reviews/INV-037/decision", json={
+        assert c.post(f"/api/reviews/{INJECTION_ID}/decision", json={
             "decision": "approve", "reviewer": "x", "note": "again!"}).status_code == 409
         assert c.post("/api/reviews/INV-001/decision", json={
             "decision": "approve", "reviewer": "x", "note": "ok"}).status_code == 422

@@ -21,3 +21,7 @@ services:
         value: "1.00"
       - key: EMBEDDED_WORKER_CONCURRENCY
         value: "2"
+      - key: TRUST_PROXY               # behind Render's proxy: client IP = right-most XFF entry
+        value: "1"
+      - key: REVIEW_TOKEN              # approvers' token for decisions on uploaded invoices
+        generateValue: true

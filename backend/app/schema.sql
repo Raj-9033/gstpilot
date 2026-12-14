@@ -79,7 +79,9 @@ CREATE TABLE IF NOT EXISTS invoices (
     created_at   timestamptz NOT NULL DEFAULT now(),
     processed_at timestamptz
 );
-CREATE INDEX IF NOT EXISTS invoices_vendor_no_idx ON invoices (vendor_gstin, upper(invoice_no));
+-- Duplicate check (AP-5.1): invoice numbers compared ignoring case, spaces and punctuation.
+CREATE INDEX IF NOT EXISTS invoices_vendor_no_idx
+    ON invoices (vendor_gstin, regexp_replace(upper(invoice_no), '[^A-Z0-9]', '', 'g'));
 CREATE INDEX IF NOT EXISTS invoices_status_idx ON invoices (status, created_at DESC);
 
 -- The human approval queue (AP-1.3, AP-4.4). A business table, not the DLQ: an invoice here

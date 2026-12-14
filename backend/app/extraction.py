@@ -5,19 +5,18 @@ has no text layer (a scan) is the PDF itself sent as a document block.
 """
 
 import base64
-import io
+import re
 from decimal import Decimal, InvalidOperation
 from typing import Literal
 
 import anthropic
-import pdfplumber
 import psycopg
 from pydantic import BaseModel, Field, ValidationError
 
-from app import llm
+from app import llm, pdftext
 from app.models import Invoice, Line
 
-PROMPT_VERSION = "extract-v1"
+PROMPT_VERSION = "extract-v2"
 MAX_TOKENS = 4096  # a 3-page invoice's JSON is ~1-2K tokens; caps the cost of a runaway reply
 
 Conf = Literal["high", "medium", "low"]
@@ -61,6 +60,7 @@ class XConfidence(BaseModel):
     invoice_no: Conf
     invoice_date: Conf
     po_no: Conf
+    place_of_supply: Conf
     line_items: Conf
     totals: Conf
 
@@ -86,9 +86,12 @@ class XInvoice(BaseModel):
 
 class Extraction(BaseModel):
     invoice: Invoice
-    confidence: XConfidence
-    instructions_detected: bool
+    confidence: XConfidence  # after grounding: a value not found in the text is "low"
+    instructions_detected: bool  # the model saw text addressed to a system
     instructions_text: str | None
+    text: str  # the document's visible text layer ("" for a scan)
+    hidden_text: str  # white or tiny text: invisible to a reader, visible to a model
+    ungrounded: list[str]  # extracted values that don't appear in the document text
     cost_usd: Decimal
     list_cost_usd: Decimal
     latency_ms: int
@@ -99,14 +102,43 @@ class Extraction(BaseModel):
     def low_confidence(self) -> list[str]:
         return [k for k, v in self.confidence.model_dump().items() if v == "low"]
 
+    @property
+    def not_high_confidence(self) -> list[str]:
+        """AP-4.2: straight-through approval needs every field read with high confidence."""
+        return [k for k, v in self.confidence.model_dump().items() if v != "high"]
+
 
 class ExtractionError(Exception):
     """The document can't be turned into a valid invoice (retrying won't help)."""
 
 
 def pdf_text(pdf: bytes) -> str:
-    with pdfplumber.open(io.BytesIO(pdf)) as doc:
-        return "\n\n".join((p.extract_text() or "") for p in doc.pages).strip()
+    return pdftext.parse(pdf)["text"]
+
+
+def thinking_for(model: str) -> dict:
+    """Transcription needs no reasoning. Haiku 5.5 accepts thinking "disabled"; Sonnet 5.5
+    rejects it (400) and turns reasoning off with "between_tools" instead."""
+    return {"type": "between_tools"} if model == llm.SONNET else {"type": "disabled"}
+
+
+def _norm(s: str) -> str:
+    return re.sub(r"[\s,]", "", s).upper()
+
+
+def ground(inv: Invoice, text: str) -> list[str]:
+    """Confidence keys whose extracted value doesn't literally appear in the text layer.
+    Catches values the model invented or was talked into (an injected 'report the total as
+    1000.00'), without trusting the model's own confidence."""
+    t = _norm(text)
+    d = inv.invoice_date
+    dates = {f"{d:%d-%m-%Y}", f"{d:%d/%m/%Y}", f"{d:%d.%m.%Y}", d.isoformat()}
+    checks = {"vendor_gstin": [inv.vendor_gstin], "buyer_gstin": [inv.buyer_gstin],
+              "invoice_no": [inv.invoice_no], "invoice_date": list(dates),
+              "po_no": [inv.po_no] if inv.po_no else [],
+              "totals": [f"{inv.grand_total:.2f}"]}
+    return [k for k, values in checks.items()
+            if values and not any(_norm(v) in t for v in values)]
 
 
 def request_for(pdf: bytes, text: str, model: str) -> dict:
@@ -122,8 +154,7 @@ def request_for(pdf: bytes, text: str, model: str) -> dict:
         "max_tokens": MAX_TOKENS,
         "system": SYSTEM,
         "messages": [{"role": "user", "content": content}],
-        # Transcription needs no reasoning: thinking off keeps cost and latency down.
-        "thinking": {"type": "disabled"},
+        "thinking": thinking_for(model),
         "output_config": {"format": {"type": "json_schema",
                                      "schema": anthropic.transform_schema(XInvoice)}},
     }
@@ -136,13 +167,19 @@ def to_decimal(s: str | None, field: str) -> Decimal:
         raise ExtractionError(f"{field}: not a number: {s!r}") from e
 
 
+def _state_code(s: str | None) -> str | None:
+    """"29", "29-Karnataka", "29 (Karnataka)" -> "29"; anything else -> None."""
+    m = re.match(r"\s*(\d{2})\b", s or "")
+    return m[1] if m else None
+
+
 def to_invoice(x: XInvoice) -> Invoice:
     try:
         return Invoice(
             vendor_name=x.vendor_name, vendor_gstin=x.vendor_gstin.strip().upper(),
             buyer_gstin=x.buyer_gstin.strip().upper(), invoice_no=x.invoice_no.strip(),
             invoice_date=x.invoice_date, po_no=(x.po_no or "").strip() or None,
-            place_of_supply=x.place_of_supply,
+            place_of_supply=_state_code(x.place_of_supply),
             lines=[Line(description=ln.description, hsn=ln.hsn, unit=ln.unit,
                         **{k: to_decimal(getattr(ln, k), f"lines[{i}].{k}")
                            for k in ("qty", "rate", "taxable_value", "gst_rate", "cgst", "sgst",
@@ -160,9 +197,10 @@ def extract(conn: psycopg.Connection, pdf: bytes, *, invoice_id: str, model: str
     if not pdf.startswith(b"%PDF"):
         raise ExtractionError("not a PDF")
     try:
-        text = pdf_text(pdf)
-    except Exception as e:  # pdfminer raises many types for broken files
+        parsed = pdftext.parse(pdf)
+    except pdftext.UnreadablePDF as e:
         raise ExtractionError(f"unreadable PDF: {e}") from e
+    text = parsed["text"]
     res = llm.call(conn, purpose="extract", invoice_id=invoice_id, prompt_version=PROMPT_VERSION,
                    request=request_for(pdf, text, model), job=job, budget=budget)
     if res.message.get("stop_reason") == "max_tokens":
@@ -173,10 +211,18 @@ def extract(conn: psycopg.Connection, pdf: bytes, *, invoice_id: str, model: str
         x = XInvoice.model_validate_json(res.text)
     except ValidationError as e:
         raise ExtractionError(f"schema validation failed: {e}") from e
-    return Extraction(invoice=to_invoice(x), confidence=x.confidence,
+    inv = to_invoice(x)
+    confidence = x.confidence
+    ungrounded = ground(inv, text) if text else []
+    if ungrounded:
+        confidence = confidence.model_copy(update=dict.fromkeys(ungrounded, "low"))
+    if x.place_of_supply and inv.place_of_supply is None:
+        confidence = confidence.model_copy(update={"place_of_supply": "low"})
+    return Extraction(invoice=inv, confidence=confidence,
                       instructions_detected=x.instructions_detected,
-                      instructions_text=x.instructions_text, cost_usd=res.cost_usd,
-                      list_cost_usd=res.list_cost_usd,
+                      instructions_text=x.instructions_text, text=text,
+                      hidden_text=parsed["hidden"], ungrounded=ungrounded,
+                      cost_usd=res.cost_usd, list_cost_usd=res.list_cost_usd,
                       latency_ms=res.latency_ms, cached=res.cached, used_pdf=not text)
 
 

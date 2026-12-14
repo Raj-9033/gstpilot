@@ -27,6 +27,7 @@ class PoLine:
     rate: Decimal
     gst_rate: Decimal
     received: Decimal  # sum over GRNs for this PO line
+    invoiced_before: Decimal = Decimal(0)  # on earlier, not rejected invoices (AP-3.4, AP-3.6)
 
 
 @dataclass
@@ -119,6 +120,7 @@ def check(inv: Invoice, ctx: Context) -> list[Finding]:
         if vendor_ok and ctx.po_vendor_gstin != inv.vendor_gstin:
             add("VENDOR_PO_MISMATCH", "error", "vendor_gstin", ctx.po_vendor_gstin,
                 inv.vendor_gstin, "AP-3.2")
+        billed: dict[int, tuple[int, Decimal]] = {}  # PO line -> (first invoice line, qty)
         for i, ln in enumerate(inv.lines):
             po = match_po_line(ln, ctx.po_lines, i)
             if po is None:
@@ -131,10 +133,19 @@ def check(inv: Invoice, ctx: Context) -> list[Finding]:
             if ln.gst_rate != po.gst_rate:
                 add("GST_RATE_MISMATCH", "error", f"lines[{i}].gst_rate", po.gst_rate,
                     ln.gst_rate, "AP-2.7")
-            if ln.qty > po.qty:
-                add("QTY_EXCEEDS_PO", "error", f"lines[{i}].qty", po.qty, ln.qty, "AP-3.5")
-            if ln.qty > po.received:
-                add("QTY_EXCEEDS_GRN", "error", f"lines[{i}].qty", po.received, ln.qty,
+            first, qty = billed.get(po.line_no, (i, Decimal(0)))
+            billed[po.line_no] = (first, qty + ln.qty)
+        # Quantities per PO line: all lines of this invoice that bill it, plus what earlier
+        # invoices already billed. A duplicate is reported as a duplicate instead (one root
+        # cause, one finding).
+        by_no = {p.line_no: p for p in ctx.po_lines}
+        for line_no, (i, qty) in billed.items():
+            po = by_no[line_no]
+            before = Decimal(0) if ctx.duplicate_of else po.invoiced_before
+            if qty + before > po.qty:
+                add("QTY_EXCEEDS_PO", "error", f"lines[{i}].qty", po.qty - before, qty, "AP-3.5")
+            if qty + before > po.received:
+                add("QTY_EXCEEDS_GRN", "error", f"lines[{i}].qty", po.received - before, qty,
                     "AP-3.4")
 
     # --- Duplicates (AP-5.1)

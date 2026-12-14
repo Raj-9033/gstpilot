@@ -154,6 +154,6 @@ def test_rules_on_ground_truth_match_labels(conn):
                      (label["id"], label["id"], i.vendor_gstin, i.invoice_no))
         found = check(i, load_context(conn, i, label["id"]))
         assert sorted(f.code for f in found) == sorted(label["expected_findings"]), label["id"]
-        flagged = label["kind"] == "injection"  # held by the injection screen (M4), not a rule
+        flagged = label["kind"].startswith("injection")  # held by the screen, not a rule
         assert decide(found, flagged=flagged) == label["expected_decision"], label["id"]
     conn.rollback()

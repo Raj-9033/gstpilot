@@ -6,7 +6,7 @@ enqueue the samples, and, with EMBEDDED_WORKER_CONCURRENCY=N, run DurableQ's wor
 this process (single free instance).
 """
 
-import io
+import hmac
 import json
 import logging
 import os
@@ -14,19 +14,22 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Literal
 
-import pdfplumber
 from durableq import embedded
 from durableq.db import make_pool
-from fastapi import Depends, FastAPI, HTTPException, Query, Request, UploadFile
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 from psycopg import Connection
 from pydantic import BaseModel, Field
 
-from app import costguard, jobs, retrieval
+from app import costguard, jobs, pdftext, retrieval
 from app.db import ROOT, init_db, load_llm_cache, seed
 
 MAX_BYTES = 2 * 1024 * 1024
+# Behind exactly one proxy we trust (Render), the client is the right-most X-Forwarded-For
+# entry: anything to its left was written by the client and can be forged.
+TRUST_PROXY = os.environ.get("TRUST_PROXY") == "1"
+REVIEW_TOKEN = os.environ.get("REVIEW_TOKEN", "")
 MAX_PAGES = 3
 RESULTS = ROOT / "eval" / "results.json"
 SAMPLES = ROOT / "data" / "samples"
@@ -94,6 +97,13 @@ def _money(x) -> str | None:
     return None if x is None else str(x)
 
 
+def client_ip(request: Request) -> str:
+    forwarded = request.headers.get("x-forwarded-for", "")
+    if TRUST_PROXY and forwarded:
+        return forwarded.split(",")[-1].strip()
+    return request.client.host if request.client else "unknown"
+
+
 # ---------------------------------------------------------------- health and status
 
 @app.get("/healthz")
@@ -125,7 +135,9 @@ def list_invoices(conn: DB, status: Status | None = None,
         SELECT id, source, filename, status, decision, vendor_name, vendor_gstin, invoice_no,
                grand_total, coalesce(jsonb_array_length(findings), 0) AS finding_count,
                cost_usd, created_at
-        FROM invoices WHERE %(s)s::text IS NULL OR status = %(s)s
+        FROM invoices
+        -- Only the samples are listed: an upload is visible only to whoever has its id.
+        WHERE source = 'sample' AND (%(s)s::text IS NULL OR status = %(s)s)
         ORDER BY created_at DESC, id DESC LIMIT %(n)s""", {"s": status, "n": limit}).fetchall()
     return {"items": [{**r, "grand_total": _money(r["grand_total"]),
                        "cost_usd": _money(r["cost_usd"])} for r in rows]}
@@ -177,16 +189,16 @@ def get_audit(invoice_id: str, conn: DB) -> list[dict]:
 
 
 @app.post("/api/invoices", status_code=202)
-async def upload(file: UploadFile, request: Request, conn: DB):
-    pdf = await file.read(MAX_BYTES + 1)
+def upload(file: UploadFile, request: Request, conn: DB):
+    # A plain def: FastAPI runs it in a thread, so parsing never blocks the event loop.
+    pdf = file.file.read(MAX_BYTES + 1)
     if len(pdf) > MAX_BYTES:
         raise HTTPException(413, f"File is larger than {MAX_BYTES // (1024 * 1024)} MB.")
     if not pdf.startswith(b"%PDF"):
         raise HTTPException(415, "Only PDF files are accepted.")
     try:
-        with pdfplumber.open(io.BytesIO(pdf)) as doc:
-            pages = len(doc.pages)
-    except Exception as e:
+        pages = pdftext.parse(pdf)["pages"]  # sandboxed: a crafted PDF can't hurt the API
+    except pdftext.UnreadablePDF as e:
         raise HTTPException(415, "The file is not a readable PDF.") from e
     if pages > MAX_PAGES:
         raise HTTPException(413, f"Invoices are limited to {MAX_PAGES} pages.")
@@ -196,7 +208,7 @@ async def upload(file: UploadFile, request: Request, conn: DB):
     if existing:  # same file again: no new work, no new charge, no rate-limit token spent
         return {"id": existing["id"], "status": existing["status"], "duplicate": True}
 
-    ok, retry_after, reason = costguard.admit_upload(conn, request.client.host)
+    ok, retry_after, reason = costguard.admit_upload(conn, client_ip(request))
     if not ok:
         if retry_after:
             return JSONResponse({"detail": reason}, status_code=429,
@@ -216,7 +228,8 @@ def list_reviews(conn: DB,
         SELECT r.invoice_id, r.reason, r.recommended, r.status, r.created_at,
                i.vendor_name, i.invoice_no, i.grand_total
         FROM reviews r JOIN invoices i ON i.id = r.invoice_id
-        WHERE r.status = %s ORDER BY r.created_at, r.invoice_id""", (status,)).fetchall()
+        WHERE r.status = %s AND i.source = 'sample'
+        ORDER BY r.created_at, r.invoice_id""", (status,)).fetchall()
     return [{**r, "grand_total": _money(r["grand_total"])} for r in rows]
 
 
@@ -227,7 +240,17 @@ class Decision(BaseModel):
 
 
 @app.post("/api/reviews/{invoice_id}/decision")
-def decide_review(invoice_id: str, body: Decision, conn: DB) -> dict:
+def decide_review(invoice_id: str, body: Decision, conn: DB,
+                  authorization: Annotated[str, Header()] = "") -> dict:
+    """Sample invoices can be decided by any demo visitor (synthetic data, nothing is paid).
+    A real upload needs the approver token: an uploader must not approve their own invoice.
+    ponytail: one shared token, no per-user identity; use an IdP (as the MCP server does)
+    and take `reviewer` from the token for multi-user deployments (AP-4.5)."""
+    src = conn.execute("SELECT source FROM invoices WHERE id = %s", (invoice_id,)).fetchone()
+    if src and src["source"] == "upload":
+        token = authorization.removeprefix("Bearer ").strip()
+        if not REVIEW_TOKEN or not hmac.compare_digest(token, REVIEW_TOKEN):
+            raise HTTPException(401, "Decisions on uploaded invoices need the approver token.")
     new_status = "approved" if body.decision == "approve" else "rejected"
     with conn.transaction():
         review = conn.execute("""
@@ -273,8 +296,12 @@ def evals() -> dict:
 
 @app.get("/api/ops/failed")
 def failed_jobs(conn: DB) -> list[dict]:
+    # Upload ids are access keys and job errors can quote document content: show them only
+    # for the samples.
     return conn.execute("""
-        SELECT id AS job_id, payload->>'invoice_id' AS invoice_id, status, attempts,
-               last_error, finished_at
-        FROM jobs WHERE kind = 'process_invoice' AND status IN ('failed', 'dead')
-        ORDER BY finished_at DESC NULLS LAST LIMIT 100""").fetchall()
+        SELECT j.id AS job_id, j.status, j.attempts, j.finished_at,
+               CASE WHEN i.source = 'sample' THEN i.id END AS invoice_id,
+               CASE WHEN i.source = 'sample' THEN left(j.last_error, 200) END AS last_error
+        FROM jobs j LEFT JOIN invoices i ON i.id = j.payload->>'invoice_id'
+        WHERE j.kind = 'process_invoice' AND j.status IN ('failed', 'dead')
+        ORDER BY j.finished_at DESC NULLS LAST LIMIT 100""").fetchall()

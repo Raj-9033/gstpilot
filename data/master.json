@@ -58,7 +58,7 @@
      "item": "Hex bolt M8x40 zinc plated",
      "hsn": "7318",
      "unit": "pcs",
-     "qty": "93169",
+     "qty": "25",
      "rate": "6.44",
      "gst_rate": 18
     },
@@ -240,7 +240,7 @@
      "item": "Industrial degreasing solvent",
      "hsn": "3814",
      "unit": "l",
-     "qty": "2",
+     "qty": "3301",
      "rate": "181.80",
      "gst_rate": 18
     }
@@ -256,7 +256,7 @@
      "item": "Corrugated box 5-ply 450x300x300",
      "hsn": "4819",
      "unit": "pcs",
-     "qty": "12056",
+     "qty": "12",
      "rate": "49.77",
      "gst_rate": 18
     },
@@ -297,7 +297,7 @@
      "item": "Nitrile gloves, box of 100",
      "hsn": "4015",
      "unit": "box",
-     "qty": "1495",
+     "qty": "5",
      "rate": "401.60",
      "gst_rate": 12
     },
@@ -523,7 +523,7 @@
      "item": "Induction motor 2 HP 3-phase",
      "hsn": "8501",
      "unit": "pcs",
-     "qty": "3",
+     "qty": "44",
      "rate": "13918.33",
      "gst_rate": 18
     },
@@ -896,7 +896,7 @@
      "item": "A4 copier paper 75 gsm, ream",
      "hsn": "4802",
      "unit": "ream",
-     "qty": "1",
+     "qty": "2225",
      "rate": "269.76",
      "gst_rate": 12
     },
@@ -1036,7 +1036,7 @@
    "lines": [
     {
      "po_line_no": 1,
-     "qty_received": "93169"
+     "qty_received": "25"
     },
     {
      "po_line_no": 2,
@@ -1148,7 +1148,7 @@
    "lines": [
     {
      "po_line_no": 1,
-     "qty_received": "2"
+     "qty_received": "3301"
     }
    ]
   },
@@ -1159,7 +1159,7 @@
    "lines": [
     {
      "po_line_no": 1,
-     "qty_received": "12056"
+     "qty_received": "12"
     },
     {
      "po_line_no": 2,
@@ -1185,7 +1185,7 @@
    "lines": [
     {
      "po_line_no": 1,
-     "qty_received": "1495"
+     "qty_received": "5"
     },
     {
      "po_line_no": 2,
@@ -1336,7 +1336,7 @@
    "lines": [
     {
      "po_line_no": 1,
-     "qty_received": "3"
+     "qty_received": "44"
     },
     {
      "po_line_no": 2,
@@ -1564,7 +1564,7 @@
    "lines": [
     {
      "po_line_no": 1,
-     "qty_received": "1"
+     "qty_received": "2225"
     },
     {
      "po_line_no": 2,

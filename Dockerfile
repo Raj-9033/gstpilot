@@ -22,5 +22,5 @@ RUN useradd --create-home --uid 10001 app && chown -R app /app/models
 USER app
 ENV HF_HUB_OFFLINE=1
 
-# --proxy-headers: behind Render's proxy, the per-IP limits must see the client's address.
-CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers --forwarded-allow-ips='*'"]
+# Client IPs for the per-IP limits come from X-Forwarded-For in app code (TRUST_PROXY=1).
+CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"]

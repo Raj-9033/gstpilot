@@ -25,6 +25,10 @@ DAILY_CAP_USD = Decimal(os.environ.get("DAILY_CAP_USD", "0.05"))  # public demo 
 TOTAL_CAP_USD = Decimal(os.environ.get("TOTAL_CAP_USD", "2.00"))  # lifetime, all callers
 PER_IP_PER_MINUTE = 5
 PER_IP_PER_DAY = 20
+# Global limits, whatever the IP says: bound the queue and the stored PDFs (bytea on a
+# free 0.5 GB database) even if per-IP limits were evaded.
+MAX_QUEUED_UPLOADS = 10
+MAX_UPLOADS_PER_DAY = 100
 
 
 class BudgetExceeded(Exception):
@@ -58,6 +62,12 @@ def admit_upload(conn: psycopg.Connection, ip: str) -> tuple[bool, float, str]:
         return False, 0, "Live processing is off (no API key configured): demo mode only."
     if spent_today(conn) >= DAILY_CAP_USD:
         return False, 0, "Today's live budget is used up: demo mode until tomorrow (UTC)."
+    load = conn.execute("""
+        SELECT count(*) FILTER (WHERE status IN ('queued', 'processing')) AS queued,
+               count(*) FILTER (WHERE created_at > now() - interval '1 day') AS today
+        FROM invoices WHERE source = 'upload'""").fetchone()
+    if load["queued"] >= MAX_QUEUED_UPLOADS or load["today"] >= MAX_UPLOADS_PER_DAY:
+        return False, 0, "Live processing is busy right now: please try again later."
     wait = ip_wait_seconds(conn, ip)
     if wait > 0:
         return False, wait, "Too many uploads from your address. Please try again later."
@@ -83,9 +93,11 @@ class Budget:
                                          " DO UPDATE SET day = excluded.day RETURNING day"
                                          ).fetchone()["day"]
             # The row lock on today's row serialises concurrent reservations.
+            # Lifetime = all money spent + today's open reservations. A reservation left
+            # on a past day by a killed process was never billed, so it doesn't count.
             row = self.conn.execute("""
                 SELECT spent, reserved,
-                       (SELECT coalesce(sum(spent + reserved), 0) FROM daily_spend) AS lifetime
+                       (SELECT coalesce(sum(spent), 0) FROM daily_spend) + reserved AS lifetime
                 FROM daily_spend WHERE day = %s FOR UPDATE""", (self.day,)).fetchone()
             if row["spent"] + row["reserved"] + estimate > self.daily_cap:
                 raise BudgetExceeded(f"daily cap ${self.daily_cap} reached")

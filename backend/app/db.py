@@ -30,27 +30,35 @@ def init_db(conn: psycopg.Connection) -> None:
 
 
 def seed(conn: psycopg.Connection, master_path: Path = MASTER) -> None:
-    """Load vendors, POs and GRNs. Idempotent: existing rows are left alone."""
+    """Load vendors, POs and GRNs. Idempotent upsert: when master.json changes, the
+    database follows it (the file is the source of truth for this synthetic master data)."""
     m = json.loads(master_path.read_text())
     with conn.transaction(), conn.cursor() as cur:
-        cur.execute("INSERT INTO buyer_gstins VALUES (%s, %s) ON CONFLICT DO NOTHING",
+        cur.execute("INSERT INTO buyer_gstins VALUES (%s, %s) ON CONFLICT (gstin)"
+                    " DO UPDATE SET name = excluded.name",
                     (m["buyer"]["gstin"], m["buyer"]["name"]))
         cur.executemany(
             "INSERT INTO vendors (gstin, name, state_code) VALUES (%s, %s, %s)"
-            " ON CONFLICT DO NOTHING",
+            " ON CONFLICT (gstin) DO UPDATE SET name = excluded.name,"
+            " state_code = excluded.state_code",
             [(v["gstin"], v["name"], v["state_code"]) for v in m["vendors"]])
         for po in m["purchase_orders"]:
-            cur.execute("INSERT INTO purchase_orders VALUES (%s, %s, %s) ON CONFLICT DO NOTHING",
+            cur.execute("INSERT INTO purchase_orders VALUES (%s, %s, %s) ON CONFLICT (po_no)"
+                        " DO UPDATE SET vendor_gstin = excluded.vendor_gstin,"
+                        " po_date = excluded.po_date",
                         (po["po_no"], po["vendor_gstin"], po["po_date"]))
+            cur.execute("DELETE FROM po_lines WHERE po_no = %s", (po["po_no"],))
             cur.executemany(
-                "INSERT INTO po_lines VALUES (%s, %s, %s, %s, %s, %s, %s, %s)"
-                " ON CONFLICT DO NOTHING",
+                "INSERT INTO po_lines VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
                 [(po["po_no"], ln["line_no"], ln["item"], ln["hsn"], ln["unit"], ln["qty"],
                   ln["rate"], ln["gst_rate"]) for ln in po["lines"]])
         for g in m["grns"]:
-            cur.execute("INSERT INTO grns VALUES (%s, %s, %s) ON CONFLICT DO NOTHING",
+            cur.execute("INSERT INTO grns VALUES (%s, %s, %s) ON CONFLICT (grn_no)"
+                        " DO UPDATE SET po_no = excluded.po_no,"
+                        " received_date = excluded.received_date",
                         (g["grn_no"], g["po_no"], g["received_date"]))
-            cur.executemany("INSERT INTO grn_lines VALUES (%s, %s, %s) ON CONFLICT DO NOTHING",
+            cur.execute("DELETE FROM grn_lines WHERE grn_no = %s", (g["grn_no"],))
+            cur.executemany("INSERT INTO grn_lines VALUES (%s, %s, %s)",
                             [(g["grn_no"], ln["po_line_no"], ln["qty_received"])
                              for ln in g["lines"]])
 
