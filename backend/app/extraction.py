@@ -155,7 +155,7 @@ def to_invoice(x: XInvoice) -> Invoice:
 
 
 def extract(conn: psycopg.Connection, pdf: bytes, *, invoice_id: str, model: str = llm.HAIKU,
-            job: dict | None = None, before_paying=None) -> Extraction:
+            job: dict | None = None, budget=None) -> Extraction:
     if not pdf.startswith(b"%PDF"):
         raise ExtractionError("not a PDF")
     try:
@@ -163,7 +163,7 @@ def extract(conn: psycopg.Connection, pdf: bytes, *, invoice_id: str, model: str
     except Exception as e:  # pdfminer raises many types for broken files
         raise ExtractionError(f"unreadable PDF: {e}") from e
     res = llm.call(conn, purpose="extract", invoice_id=invoice_id, prompt_version=PROMPT_VERSION,
-                   request=request_for(pdf, text, model), job=job, before_paying=before_paying)
+                   request=request_for(pdf, text, model), job=job, budget=budget)
     if res.message.get("stop_reason") == "max_tokens":
         raise ExtractionError("reply cut off at max_tokens")
     if res.message.get("stop_reason") == "refusal":

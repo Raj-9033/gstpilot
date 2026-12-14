@@ -7,12 +7,20 @@ from pathlib import Path
 
 import psycopg
 from durableq.migrate import migrate as migrate_durableq
+from psycopg.types.json import Jsonb
 
 # durableq.db reads DATABASE_URL too, so one variable configures both.
 LOCAL_URL = "postgresql://gstpilot:gstpilot@localhost:5434/gstpilot"
 os.environ.setdefault("DATABASE_URL", LOCAL_URL)
 DATABASE_URL = os.environ["DATABASE_URL"]
-MASTER = Path(__file__).resolve().parents[2] / "data" / "master.json"
+ROOT = Path(__file__).resolve().parents[2]
+MASTER = ROOT / "data" / "master.json"
+# Model responses for the sample invoices, committed to the repo: the demo and anyone
+# re-running the eval get them for $0, and the numbers can be reproduced without a key.
+LLM_CACHE = ROOT / "data" / "llm_cache.jsonl"
+CACHE_COLUMNS = ("cache_key", "purpose", "invoice_id", "model", "prompt_version",
+                 "input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens",
+                 "cost_usd", "latency_ms", "response", "created_at")
 
 
 def init_db(conn: psycopg.Connection) -> None:
@@ -45,3 +53,25 @@ def seed(conn: psycopg.Connection, master_path: Path = MASTER) -> None:
             cur.executemany("INSERT INTO grn_lines VALUES (%s, %s, %s) ON CONFLICT DO NOTHING",
                             [(g["grn_no"], ln["po_line_no"], ln["qty_received"])
                              for ln in g["lines"]])
+
+
+def load_llm_cache(conn: psycopg.Connection, path: Path = LLM_CACHE) -> int:
+    if not path.exists():
+        return 0
+    rows = [json.loads(line) for line in path.read_text().splitlines() if line]
+    with conn.transaction(), conn.cursor() as cur:
+        cur.executemany(
+            f"INSERT INTO llm_calls ({', '.join(CACHE_COLUMNS)}) VALUES"
+            f" ({', '.join(['%s'] * len(CACHE_COLUMNS))}) ON CONFLICT (cache_key) DO NOTHING",
+            [tuple(Jsonb(r[c]) if c == "response" else r[c] for c in CACHE_COLUMNS)
+             for r in rows])
+    return len(rows)
+
+
+def export_llm_cache(conn: psycopg.Connection, path: Path = LLM_CACHE) -> int:
+    """Write every cached response for the sample invoices (INV-*) to the repo file."""
+    rows = conn.execute(f"SELECT {', '.join(CACHE_COLUMNS)} FROM llm_calls"
+                        " WHERE invoice_id LIKE 'INV-%%' ORDER BY id").fetchall()
+    path.write_text("".join(json.dumps(dict(zip(CACHE_COLUMNS, r, strict=True)), default=str,
+                                       sort_keys=True) + "\n" for r in rows))
+    return len(rows)

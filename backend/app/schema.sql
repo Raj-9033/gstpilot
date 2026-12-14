@@ -1,5 +1,7 @@
 -- GSTPilot's own tables. DurableQ's tables (jobs, side_effects, ...) come from durableq.migrate.
 -- Idempotent: applied at every startup.
+
+CREATE EXTENSION IF NOT EXISTS vector;
 -- ponytail: one file of CREATE ... IF NOT EXISTS while nothing is deployed; switch to numbered
 -- migrations (like durableq/sql) once a production database holds data we must keep.
 
@@ -47,15 +49,72 @@ CREATE TABLE IF NOT EXISTS buyer_gstins (
     name  text NOT NULL
 );
 
--- One row per invoice document we have processed (or are processing).
+-- One row per invoice document. Lifecycle:
+--   queued -> processing -> approved | in_review | rejected     (decided by rules + policy)
+--   queued -> processing -> failed                              (bad document: see the job's DLQ entry)
+--   queued -> paused                                            (cost guard: daily budget used up)
+-- in_review -> approved | rejected                              (a person decides: reviews table)
 CREATE TABLE IF NOT EXISTS invoices (
-    id           text PRIMARY KEY,               -- e.g. INV-001, or upload-<sha prefix>
-    sha256       text NOT NULL UNIQUE,           -- same file = same invoice
+    id           text PRIMARY KEY,               -- INV-001 for samples, U-<sha prefix> for uploads
+    sha256       text NOT NULL UNIQUE,           -- same file = same invoice (and same job)
+    source       text NOT NULL CHECK (source IN ('sample', 'upload')),
+    filename     text NOT NULL,
+    pdf          bytea NOT NULL,                 -- <= 2 MB; kept in Postgres: no disk on free hosts
+    status       text NOT NULL DEFAULT 'queued' CHECK (status IN
+                 ('queued', 'processing', 'approved', 'in_review', 'rejected', 'failed', 'paused')),
+    job_id       uuid,                           -- DurableQ job processing it
     vendor_gstin text,
+    vendor_name  text,
     invoice_no   text,
-    created_at   timestamptz NOT NULL DEFAULT now()
+    identified_at timestamptz,                   -- when vendor + number were first known (AP-5.1)
+    grand_total  numeric(14, 2),
+    extraction   jsonb,                          -- Invoice + per-field confidence
+    findings     jsonb,                          -- rule findings, each with a policy clause
+    agent        jsonb,                          -- recommendation, explanation, cited clauses
+    decision     text CHECK (decision IN ('approve', 'hold', 'reject')),  -- system outcome
+    error        text,
+    cost_usd     numeric(12, 6) NOT NULL DEFAULT 0,
+    latency_ms   int,
+    created_at   timestamptz NOT NULL DEFAULT now(),
+    processed_at timestamptz
 );
-CREATE INDEX IF NOT EXISTS invoices_vendor_no_idx ON invoices (vendor_gstin, invoice_no);
+CREATE INDEX IF NOT EXISTS invoices_vendor_no_idx ON invoices (vendor_gstin, upper(invoice_no));
+CREATE INDEX IF NOT EXISTS invoices_status_idx ON invoices (status, created_at DESC);
+
+-- The human approval queue (AP-1.3, AP-4.4). A business table, not the DLQ: an invoice here
+-- was processed fine and needs a person's decision; a DLQ job is a processing failure.
+CREATE TABLE IF NOT EXISTS reviews (
+    invoice_id  text PRIMARY KEY REFERENCES invoices(id),
+    reason      text NOT NULL,                   -- why a person must decide
+    recommended text NOT NULL CHECK (recommended IN ('approve', 'hold', 'reject')),
+    status      text NOT NULL DEFAULT 'pending'
+                CHECK (status IN ('pending', 'approved', 'rejected')),
+    reviewer    text,
+    note        text,                            -- required reason when deciding (AP-4.4)
+    created_at  timestamptz NOT NULL DEFAULT now(),
+    decided_at  timestamptz
+);
+CREATE INDEX IF NOT EXISTS reviews_pending_idx ON reviews (created_at) WHERE status = 'pending';
+
+-- Append-only audit trail (AP-7.1): every step, with the DurableQ job and attempt behind it.
+CREATE TABLE IF NOT EXISTS audit_log (
+    id         bigserial PRIMARY KEY,
+    invoice_id text NOT NULL REFERENCES invoices(id),
+    at         timestamptz NOT NULL DEFAULT now(),
+    actor      text NOT NULL,                    -- system | rules | model:<id> | user:<name>
+    event      text NOT NULL,                    -- uploaded, extracted, checked, tool_call, ...
+    detail     jsonb NOT NULL DEFAULT '{}',
+    job_id     uuid,
+    attempt    int
+);
+CREATE INDEX IF NOT EXISTS audit_log_invoice_idx ON audit_log (invoice_id, id);
+
+-- Cost guard: dollars spent and reserved per UTC day (global, across all callers).
+CREATE TABLE IF NOT EXISTS daily_spend (
+    day      date PRIMARY KEY,
+    spent    numeric(12, 6) NOT NULL DEFAULT 0,
+    reserved numeric(12, 6) NOT NULL DEFAULT 0 CHECK (reserved >= 0)
+);
 
 -- Every paid model call: the cost log, and the response cache. Same request (model, prompt,
 -- document, schema) = same cache_key = never paid twice (AP-7.2).
@@ -77,3 +136,15 @@ CREATE TABLE IF NOT EXISTS llm_calls (
     response           jsonb NOT NULL,
     created_at         timestamptz NOT NULL DEFAULT now()
 );
+
+-- AP policy, one row per clause (AP-3.3, ...), for hybrid full-text + vector search.
+CREATE TABLE IF NOT EXISTS policy_clauses (
+    id        text PRIMARY KEY,
+    title     text NOT NULL,
+    body      text NOT NULL,
+    tsv       tsvector GENERATED ALWAYS AS
+              (to_tsvector('english', title || '. ' || body)) STORED,
+    embedding vector(384) NOT NULL
+);
+CREATE INDEX IF NOT EXISTS policy_clauses_tsv_idx ON policy_clauses USING gin (tsv);
+-- ~35 rows: a sequential scan beats an ANN index; add HNSW if this grows to thousands.

@@ -30,9 +30,9 @@ def test_gstins_valid_unless_planted():
 
 
 def test_seeded_master_data(conn):
-    n_po = conn.execute("SELECT count(*) FROM purchase_orders").fetchone()[0]
+    n_po = conn.execute("SELECT count(*) AS n FROM purchase_orders").fetchone()["n"]
     assert n_po == len({x["invoice"]["po_no"] for x in LABELS if x["kind"] != "UNKNOWN_VENDOR"})
     # Unknown-vendor invoices really are unknown.
     unknown = [inv["invoice"]["vendor_gstin"] for inv in LABELS if inv["kind"] == "UNKNOWN_VENDOR"]
-    assert conn.execute("SELECT count(*) FROM vendors WHERE gstin = ANY(%s)",
-                        (unknown,)).fetchone()[0] == 0
+    assert conn.execute("SELECT count(*) AS n FROM vendors WHERE gstin = ANY(%s)",
+                        (unknown,)).fetchone()["n"] == 0

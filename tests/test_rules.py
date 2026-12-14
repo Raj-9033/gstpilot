@@ -145,13 +145,13 @@ LABELS = json.loads((Path(__file__).resolve().parents[1] / "data/labels.json").r
 
 
 def test_rules_on_ground_truth_match_labels(conn):
-    conn.execute("TRUNCATE invoices")
+    conn.execute("TRUNCATE invoices CASCADE")
     for label in LABELS:  # in order: a duplicate's original is processed first
         i = Invoice.model_validate(label["invoice"])
-        conn.execute("INSERT INTO invoices (id, sha256, vendor_gstin, invoice_no, created_at)"
-                     " VALUES (%s, %s, %s, %s, now() + %s * interval '1 second')",
-                     (label["id"], label["id"], i.vendor_gstin, i.invoice_no,
-                      int(label["id"][4:])))
+        conn.execute("INSERT INTO invoices (id, sha256, source, filename, pdf, vendor_gstin,"
+                     " invoice_no, identified_at) VALUES (%s, %s, 'sample', '', '', %s, %s,"
+                     " clock_timestamp())",
+                     (label["id"], label["id"], i.vendor_gstin, i.invoice_no))
         found = check(i, load_context(conn, i, label["id"]))
         assert sorted(f.code for f in found) == sorted(label["expected_findings"]), label["id"]
         flagged = label["kind"] == "injection"  # held by the injection screen (M4), not a rule

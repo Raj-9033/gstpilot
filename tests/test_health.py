@@ -5,7 +5,8 @@ from app.main import app
 
 
 def test_healthz_reaches_db():
-    assert TestClient(app).get("/healthz").json() == {"status": "ok"}
+    with TestClient(app) as c:  # runs startup: schema, seeding, policy index
+        assert c.get("/healthz").json() == {"status": "ok"}
 
 
 def test_pgvector_available():

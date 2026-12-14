@@ -60,23 +60,32 @@ def cache_key(request: dict) -> str:
 
 def call(conn: psycopg.Connection, *, purpose: str, invoice_id: str | None,
          prompt_version: str, request: dict, job: dict | None = None,
-         before_paying=None) -> Result:
+         budget=None) -> Result:
     """`request` is the keyword arguments for client().messages.create (JSON-serialisable).
-    `before_paying(estimate_usd)` runs only on a cache miss, right before the API call: the
-    cost guard hooks in there and may raise to stop the call."""
+    `budget` (costguard.Budget) is used only on a cache miss: reserve an upper-bound
+    estimate before the call (may raise BudgetExceeded), settle to the real cost after."""
     key = cache_key(request)
     row = conn.execute("SELECT response, cost_usd, latency_ms FROM llm_calls WHERE cache_key = %s",
                        (key,)).fetchone()
     if row:
-        return Result(row[0], Decimal(0), row[2], cached=True)  # already paid once: $0 now
+        # Already paid for once: costs nothing now.
+        return Result(row["response"], Decimal(0), row["latency_ms"], cached=True)
 
-    if before_paying:
-        before_paying(estimate(request))
+    est = estimate(request)
+    if budget:
+        budget.reserve(est)
     t0 = time.monotonic()
-    msg = client().messages.create(**request)
+    try:
+        msg = client().messages.create(**request)
+    except BaseException:
+        if budget:
+            budget.settle(est, Decimal(0))  # not billed: release the reservation
+        raise
     latency_ms = int((time.monotonic() - t0) * 1000)
     data = msg.to_dict()
     c = cost(request["model"], data["usage"])
+    if budget:
+        budget.settle(est, c)
     u = data["usage"]
     with conn.transaction():
         conn.execute("""
@@ -102,4 +111,4 @@ def estimate(request: dict) -> Decimal:
 
 
 def total_spend(conn: psycopg.Connection) -> Decimal:
-    return conn.execute("SELECT coalesce(sum(cost_usd), 0) FROM llm_calls").fetchone()[0]
+    return conn.execute("SELECT coalesce(sum(cost_usd), 0) AS s FROM llm_calls").fetchone()["s"]

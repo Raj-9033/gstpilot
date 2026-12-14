@@ -12,6 +12,8 @@ dependencies = [
     "pdfplumber>=0.11.11",
     "durableq",
     "anthropic>=2.20.0",
+    "fastembed>=0.10.0",
+    "python-multipart>=0.0.34",
 ]
 
 [dependency-groups]
@@ -31,7 +33,7 @@ select = ["E", "F", "I", "B", "UP"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["backend"]
+pythonpath = ["backend", "."]
 
 [tool.uv.sources]
 durableq = { git = "https://github.com/Raj-9033/durableq", rev = "v1.1.0" }

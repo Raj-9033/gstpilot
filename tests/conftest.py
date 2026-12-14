@@ -5,6 +5,7 @@ from urllib.parse import urlsplit
 
 import psycopg
 import pytest
+from psycopg.rows import dict_row
 
 _base = os.environ.get("DATABASE_URL", "postgresql://gstpilot:gstpilot@localhost:5434/gstpilot")
 _parts = urlsplit(_base)
@@ -27,7 +28,16 @@ def database():
         seed(c)
 
 
+@pytest.fixture(autouse=True)
+def clean(database):
+    """Each test starts with no invoices, jobs, spend or cached responses. Master data and
+    the policy index stay (they're read-only)."""
+    with psycopg.connect(TEST_URL) as c:
+        c.execute("TRUNCATE invoices, reviews, audit_log, llm_calls, daily_spend, jobs,"
+                  " job_events, side_effects, rate_buckets, dag_runs CASCADE")
+
+
 @pytest.fixture
 def conn():
-    with psycopg.connect(TEST_URL) as c:
+    with psycopg.connect(TEST_URL, row_factory=dict_row) as c:
         yield c
