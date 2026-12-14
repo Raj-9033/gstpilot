@@ -63,10 +63,19 @@ Mixing them would page engineers for overbilled invoices, and hide real outages 
 
 **Duplicates: first recorded wins, under a lock.** An invoice's identity (vendor GSTIN + invoice number) is known only after extraction. If two copies were processed concurrently, each could check before the other was recorded, and both could be approved: a double payment. The pipeline records identity and checks for duplicates inside `pg_advisory_xact_lock(hash(vendor|number))`. `identified_at` is set once, so the second copy always sees the first, and reprocessing the original never makes it a duplicate of its own copy. A test caught the reprocessing bug before this design was settled.
 
+**Hardening from review.** Three principal reviews (backend/security, AI/evals, frontend) were run on the code. Their verified findings were fixed, each with a regression test (`tests/test_review_fixes.py`):
+- **Approvals:** a decision on an uploaded invoice needs the approver token, and uploads are private to their unguessable id.
+- **Double billing:** quantities are netted per PO line across invoices under an advisory lock on the PO, so one delivery can't be billed twice.
+- **PDF parsing:** runs in a child process with CPU, memory and time limits, so a decompression bomb kills the child, not the service.
+- **Client IP:** taken from the right-most `X-Forwarded-For` entry, plus global queue caps.
+- **Straight-through approval:** needs every field at high confidence and *grounded*, i.e. the value literally appears in the document's text layer.
+- **Human decisions:** a reprocess never overwrites one.
+- **Stuck invoices:** a maintenance DAG on DurableQ's scheduler sweeps dead jobs and resumes paused invoices.
+
 **Prompt injection: defence in depth, ending in code.**
 1. Document text is passed between `<document>` / `<invoice_data>` tags under system prompts that say it is untrusted data.
 2. The extraction model reports instructions it sees (`instructions_detected`).
-3. A deterministic regex screen runs regardless of the model.
+3. A deterministic screen runs regardless of the model, after Unicode normalisation (NFKC, zero-width characters removed, line breaks collapsed). **Hidden text** (white or tiny characters) is detected in the PDF, never sent to the model, and flags the invoice.
 4. `finalize` holds anything flagged, and **the model can never approve on its own**.
 
 `test_injection_is_held_even_if_the_model_is_compromised` uses a model that *obeys* the injected text (it returns approve at confidence 1.0 and reports nothing). The invoice is still held.

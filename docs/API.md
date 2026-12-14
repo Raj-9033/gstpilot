@@ -15,7 +15,7 @@ Base URL: `http://localhost:8001` locally, the Render URL in production. JSON ev
 
 ## Invoices
 
-`GET /api/invoices?status=<status>&limit=50` → newest first
+`GET /api/invoices?status=<status>&limit=50` → newest first. **Lists the sample invoices only.** An upload is private to its unguessable id (`U-…`), which only the uploader receives.
 ```json
 {"items": [{"id": "INV-001", "source": "sample", "filename": "INV-001.pdf",
   "status": "in_review", "decision": "hold", "vendor_name": "Deccan Fasteners Pvt Ltd",
@@ -64,13 +64,13 @@ Base URL: `http://localhost:8001` locally, the Render URL in production. JSON ev
 
 `POST /api/invoices` (multipart, field `file`, a PDF up to 2 MB and 3 pages) → `202`
 ```json
-{"id": "U-3fa2b9c1", "status": "queued", "duplicate": false}
+{"id": "U-Xq3fZ0aB9cLk2mPq", "status": "queued", "duplicate": false}
 ```
-`duplicate: true` means the same file was uploaded before: the existing invoice is returned and nothing is charged again. Errors: `413` file too large or too many pages, `415` not a PDF, `429` per-IP limit (5/minute, 20/day; header `Retry-After`), `503` live processing unavailable (daily budget used up, or no API key), with `{"detail": "...", "demo_mode": true}`. The UI polls `GET /api/invoices/{id}` until `status` is no longer `queued`/`processing`.
+`duplicate: true` means the same file was uploaded before: the existing invoice is returned and nothing is charged again. Errors: `413` file too large or too many pages, `415` not a PDF, `429` per-IP limit (5/minute, 20/day; header `Retry-After`), `503` live processing unavailable (daily budget used up, no API key, or too many uploads queued), with `{"detail": "...", "demo_mode": true}`. The UI polls `GET /api/invoices/{id}` until `status` is no longer `queued`/`processing`.
 
 ## Human review queue
 
-`GET /api/reviews?status=pending` → oldest first
+`GET /api/reviews?status=pending` → oldest first (sample invoices only, as above)
 ```json
 [{"invoice_id": "INV-036", "reason": "1 finding: PRICE_MISMATCH", "recommended": "hold",
   "status": "pending", "created_at": "...", "vendor_name": "...", "invoice_no": "...",
@@ -81,7 +81,9 @@ Base URL: `http://localhost:8001` locally, the Render URL in production. JSON ev
 ```json
 {"decision": "approve", "reviewer": "priya", "note": "Rate revision confirmed by buyer on email"}
 ```
-`decision` is `approve | reject`. `note` is required (≥ 5 characters, policy AP-4.4). It returns the updated review. `409` if already decided.
+`decision` is `approve | reject`. `note` is required (5–1000 characters, policy AP-4.4); `reviewer` is 1–80 characters. It returns the updated review. `409` if already decided.
+
+Decisions on **uploaded** invoices need the approver token: `Authorization: Bearer <REVIEW_TOKEN>`, or `401`. The demo's sample invoices don't need it. Someone who uploads an invoice must not be able to approve it themselves (AP-1.3).
 
 ## Policy
 
@@ -103,7 +105,7 @@ Before any eval has run, this returns `{"runs": []}`; the UI shows "no eval resu
 
 ## Ops (processing failures)
 
-`GET /api/ops/failed` → jobs that failed for good (DurableQ `failed`/`dead`), newest first
+`GET /api/ops/failed` → jobs that failed for good (DurableQ `failed`/`dead`), newest first. For uploads, `invoice_id` and `last_error` are `null` (the id is an access key, and errors can quote document content).
 ```json
 [{"job_id": "...", "invoice_id": "U-12ab34cd", "status": "failed", "attempts": 1,
   "last_error": "unreadable PDF: ...", "finished_at": "..."}]
