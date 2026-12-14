@@ -107,6 +107,11 @@ export function InvoiceDetail({ id }: { id: string }) {
         </p>
       </header>
 
+      {inv.source === "upload" && (
+        <p className="rounded border border-slate-200 bg-white p-3 text-sm text-slate-700">
+          This upload is private to this link: it isn&apos;t listed anywhere. Bookmark it to come back.
+        </p>
+      )}
       {inv.extraction?.instructions_detected && (
         <div role="alert" className="rounded-lg border-2 border-red-700 bg-red-50 p-4 text-sm text-red-900">
           <p className="font-semibold">
@@ -176,6 +181,7 @@ export function InvoiceDetail({ id }: { id: string }) {
             {inv.review ? (
               <ReviewPanel
                 invoiceId={inv.id}
+                needsToken={inv.source === "upload"}
                 review={inv.review}
                 onOpenClause={setClauseId}
                 onDecided={() => {

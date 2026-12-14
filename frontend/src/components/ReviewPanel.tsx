@@ -9,17 +9,22 @@ const MIN_NOTE = 5; // AP-4.4: every decision records a written reason
 
 export function ReviewPanel({
   invoiceId,
+  needsToken,
   review,
   onDecided,
   onOpenClause,
 }: {
   invoiceId: string;
+  /** Uploaded invoices need the approver token; samples don't. */
+  needsToken: boolean;
   review: Review;
   onDecided: () => void;
   onOpenClause: (id: string) => void;
 }) {
   const [reviewer, setReviewer] = useState("");
   const [note, setNote] = useState("");
+  // Held in memory only: never persisted or logged.
+  const [token, setToken] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -30,10 +35,11 @@ export function ReviewPanel({
     if (!reviewer.trim() || note.trim().length < MIN_NOTE) {
       return setError(`Enter your name and a reason of at least ${MIN_NOTE} characters (AP-4.4).`);
     }
+    if (needsToken && !token) return setError("Enter the approver token.");
     setSubmitting(true);
     setError(null);
     try {
-      await api.decide(invoiceId, { decision, reviewer: reviewer.trim(), note: note.trim() });
+      await api.decide(invoiceId, { decision, reviewer: reviewer.trim(), note: note.trim() }, needsToken ? token : undefined);
       onDecided();
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) {
@@ -101,6 +107,27 @@ export function ReviewPanel({
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
             />
           </div>
+          {needsToken && (
+            <div>
+              <label htmlFor="approver-token" className="block font-medium">
+                Approver token
+              </label>
+              <p id="token-help" className="text-xs text-slate-600">
+                Uploaded invoices can only be decided by an approver (policy{" "}
+                <ClauseButton id="AP-1.3" onOpen={onOpenClause} />
+                ); the demo&apos;s sample invoices don&apos;t need this.
+              </p>
+              <input
+                id="approver-token"
+                type="password"
+                autoComplete="off"
+                value={token}
+                onChange={(e) => setToken(e.target.value)}
+                aria-describedby="token-help"
+                className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
+              />
+            </div>
+          )}
           <div className="flex gap-2">
             <button
               type="button"

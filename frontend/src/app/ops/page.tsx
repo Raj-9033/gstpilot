@@ -35,9 +35,13 @@ export default function OpsPage() {
               {data.map((j) => (
                 <tr key={j.job_id}>
                   <td className={td}>
-                    <Link href={`/invoices/${encodeURIComponent(j.invoice_id)}`} className="font-mono text-xs text-blue-700 hover:underline">
-                      {j.invoice_id}
-                    </Link>
+                    {j.invoice_id ? (
+                      <Link href={`/invoices/${encodeURIComponent(j.invoice_id)}`} className="font-mono text-xs text-blue-700 hover:underline">
+                        {j.invoice_id}
+                      </Link>
+                    ) : (
+                      <span className="text-xs text-slate-600">uploaded file (private)</span>
+                    )}
                   </td>
                   <td className={`${td} font-mono text-xs`}>{j.job_id}</td>
                   <td className={td}>{j.status}</td>

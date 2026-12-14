@@ -217,7 +217,8 @@ export interface EvalResults {
 
 export interface FailedJob {
   job_id: string;
-  invoice_id: string;
+  /** Null for uploads: the API redacts them so private upload links don't leak. */
+  invoice_id: string | null;
   status: string;
   attempts: number;
   last_error: string | null;
@@ -301,8 +302,12 @@ export const api = {
     return request<UploadAccepted>("/api/invoices", { method: "POST", body, timeoutMs: 60_000 });
   },
   pendingReviews: () => request<PendingReview[]>("/api/reviews?status=pending"),
-  decide: (invoiceId: string, decision: ReviewDecision) =>
-    request<Review>(`/api/reviews/${encodeURIComponent(invoiceId)}/decision`, json(decision)),
+  /** `token` is the approver token, required only for uploaded invoices. */
+  decide: (invoiceId: string, decision: ReviewDecision, token?: string) => {
+    const init = json(decision);
+    if (token) init.headers = { ...init.headers, Authorization: `Bearer ${token}` };
+    return request<Review>(`/api/reviews/${encodeURIComponent(invoiceId)}/decision`, init);
+  },
   policy: () => request<Clause[]>("/api/policy"),
   clause: (id: string) => request<Clause>(`/api/policy/${encodeURIComponent(id)}`),
   evals: () => request<EvalResults>("/api/evals"),
