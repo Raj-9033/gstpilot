@@ -256,8 +256,11 @@ def always_hold(ids: list[str], scope: str) -> dict:
 def git_state() -> tuple[str, bool]:
     head = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT,
                           capture_output=True, text=True)
-    status = subprocess.run(["git", "status", "--porcelain", "--", "backend", "eval/run.py",
-                             "data"], cwd=ROOT, capture_output=True, text=True)
+    # Only the eval's inputs: its own outputs (results, the response cache) don't count.
+    inputs = ["backend", "eval/run.py", "eval/score.py", "data/generate.py", "data/labels.json",
+              "data/master.json", "data/policy.md", "data/samples"]
+    status = subprocess.run(["git", "status", "--porcelain", "--", *inputs], cwd=ROOT,
+                            capture_output=True, text=True)
     if head.returncode or status.returncode:  # not a git checkout: provenance unknown
         return "unknown", True
     return head.stdout.strip(), bool(status.stdout.strip())
