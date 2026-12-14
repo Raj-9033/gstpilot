@@ -42,7 +42,7 @@ export default function OpsPage() {
                   <td className={`${td} font-mono text-xs`}>{j.job_id}</td>
                   <td className={td}>{j.status}</td>
                   <td className={`${td} text-right tabular-nums`}>{j.attempts}</td>
-                  <td className={`${td} font-mono text-xs text-red-800`}>{j.last_error}</td>
+                  <td className={`${td} font-mono text-xs text-red-800`}>{j.last_error ?? "—"}</td>
                   <td className={`${td} whitespace-nowrap text-slate-600`}>{formatDateTime(j.finished_at)}</td>
                 </tr>
               ))}

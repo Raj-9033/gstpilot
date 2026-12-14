@@ -2,7 +2,7 @@
 
 import { Empty, LoadState, PageHeader, Section, td, th } from "@/components/ui";
 import { api, type EvalRun } from "@/lib/api";
-import { formatDateTime, formatPct, formatUSD } from "@/lib/format";
+import { formatDateTime, formatPct, formatSeconds, formatUSD } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 
 const METRICS: { label: string; value: (r: EvalRun) => string }[] = [
@@ -10,11 +10,54 @@ const METRICS: { label: string; value: (r: EvalRun) => string }[] = [
   { label: "Precision", value: (r) => formatPct(r.precision) },
   { label: "Recall", value: (r) => formatPct(r.recall) },
   { label: "Decision agreement", value: (r) => formatPct(r.decision_agreement) },
-  { label: "Injection held", value: (r) => (r.injection_held ? "Yes" : "No") },
+  // null = the injection case was not part of this run, which is not the same as "No".
+  { label: "Injection held", value: (r) => (r.injection_held == null ? "—" : r.injection_held ? "Yes" : "No") },
   { label: "Cost / invoice", value: (r) => formatUSD(r.cost_per_invoice_usd) },
-  { label: "Latency p50", value: (r) => `${r.p50_latency_s.toFixed(1)} s` },
-  { label: "Latency p95", value: (r) => `${r.p95_latency_s.toFixed(1)} s` },
+  { label: "Latency p50", value: (r) => formatSeconds(r.p50_latency_s) },
+  { label: "Latency p95", value: (r) => formatSeconds(r.p95_latency_s) },
 ];
+
+/** Optional extras some runs carry; rendered compactly when present. */
+function RunExtras({ run }: { run: EvalRun }) {
+  const fields = Object.entries(run.fields ?? {});
+  const facts = [
+    run.agent_steps_mean != null && `mean agent steps ${run.agent_steps_mean.toFixed(1)}`,
+    run.dropped_citations != null && `dropped citations ${run.dropped_citations}`,
+  ].filter(Boolean);
+  return (
+    <div className="mt-4 space-y-3 text-sm">
+      {facts.length > 0 && <p className="text-xs text-slate-600">{facts.join(" · ")}</p>}
+      {fields.length > 0 && (
+        <div>
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-600">Accuracy by field</h3>
+          <dl className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs">
+            {fields.map(([name, acc]) => (
+              <div key={name}>
+                <dt className="inline font-mono text-slate-600">{name}</dt> <dd className="inline tabular-nums">{formatPct(acc)}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      )}
+      {run.errors && run.errors.length > 0 && (
+        <details>
+          <summary className="cursor-pointer text-xs font-semibold uppercase tracking-wide text-slate-600">
+            Disagreements ({run.errors.length})
+          </summary>
+          <ul className="mt-1 space-y-1 font-mono text-xs">
+            {run.errors.map((e) => (
+              <li key={e.id}>
+                {e.id}: expected {e.expected_decision}, got {e.decision}
+                {e.missed.length > 0 && ` · missed ${e.missed.join(", ")}`}
+                {e.extra.length > 0 && ` · extra ${e.extra.join(", ")}`}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </div>
+  );
+}
 
 function RunResults({ run }: { run: EvalRun }) {
   return (
@@ -55,6 +98,7 @@ function RunResults({ run }: { run: EvalRun }) {
           </tbody>
         </table>
       )}
+      <RunExtras run={run} />
     </Section>
   );
 }
@@ -80,6 +124,12 @@ export default function EvalsPage() {
             {data.commit && ` at commit ${data.commit}`}
             {data.n_invoices != null && ` · ${data.n_invoices} invoices`}
           </p>
+          {data.dirty && (
+            <p role="note" className="rounded border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900">
+              <span aria-hidden>! </span>These results came from a working tree with uncommitted changes, so commit{" "}
+              {data.commit ?? "(unknown)"} alone may not reproduce them.
+            </p>
+          )}
           {data.runs.map((run) => (
             <RunResults key={run.name} run={run} />
           ))}

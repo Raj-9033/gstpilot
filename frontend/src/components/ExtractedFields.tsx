@@ -1,5 +1,5 @@
 import type { Confidence, ConfidenceKey, ExtractedInvoice, Extraction, Finding, InvoiceLine } from "@/lib/api";
-import { formatINR } from "@/lib/format";
+import { formatINR, formatRate } from "@/lib/format";
 import { td, th } from "./ui";
 
 type Field<K> = { key: K; label: string; confidence?: ConfidenceKey; money?: boolean };
@@ -34,12 +34,20 @@ const LINE: Field<keyof InvoiceLine>[] = [
   { key: "igst", label: "IGST", money: true },
 ];
 
+/** Field paths a finding marks: `lines[i].tax` covers the line's tax heads, `tax_type` the tax totals. */
+function targets(field: string): string[] {
+  const lineTax = field.match(/^(lines\[\d+\])\.tax$/);
+  if (lineTax) return ["cgst", "sgst", "igst"].map((k) => `${lineTax[1]}.${k}`);
+  if (field === "tax_type") return ["cgst_total", "sgst_total", "igst_total"];
+  return [field];
+}
+
 /** Text + icon, never colour alone. */
 function Flags({ confidence, failing }: { confidence?: Confidence; failing: Finding[] }) {
   return (
     <>
-      {failing.map((f) => (
-        <span key={f.code} className="ml-2 inline-flex items-center gap-1 rounded bg-red-100 px-1.5 text-xs font-medium text-red-900">
+      {failing.map((f, i) => (
+        <span key={`${f.code}-${i}`} className="ml-2 inline-flex items-center gap-1 rounded bg-red-100 px-1.5 text-xs font-medium text-red-900">
           <span aria-hidden>✕</span> Fails {f.code}
         </span>
       ))}
@@ -59,18 +67,19 @@ function Flags({ confidence, failing }: { confidence?: Confidence; failing: Find
 const rowTone = (confidence: Confidence | undefined, failing: Finding[]) =>
   failing.length ? "bg-red-50" : confidence === "low" || confidence === "medium" ? "bg-amber-50" : "";
 
+/** `findings` are the failing ones only; info-severity findings are not passed in. */
 export function ExtractedFields({ extraction, findings }: { extraction: Extraction; findings: Finding[] }) {
   const { invoice, confidence } = extraction;
-  const failingAt = (path: string) => findings.filter((f) => f.field === path);
+  const failingAt = (path: string) => findings.filter((f) => targets(f.field).includes(path));
 
   const fieldList = (fields: Field<keyof ExtractedInvoice>[]) => (
     <dl className="divide-y divide-slate-100 text-sm">
       {fields.map(({ key, label, confidence: ck, money }) => {
         const conf = ck && confidence[ck];
         const failing = failingAt(key);
-        const value = invoice[key] as string;
+        const value = invoice[key] as string | null;
         return (
-          <div key={key} className={`grid grid-cols-[11rem_1fr] gap-2 px-2 py-1.5 ${rowTone(conf, failing)}`}>
+          <div key={key} className={`grid grid-cols-1 gap-x-2 sm:grid-cols-[11rem_1fr] px-2 py-1.5 ${rowTone(conf, failing)}`}>
             <dt className="text-slate-600">{label}</dt>
             <dd className="break-words">
               <span className={money ? "tabular-nums" : key === "vendor_name" ? "" : "font-mono text-xs"}>{money ? formatINR(value) : value || "—"}</span>
@@ -114,7 +123,7 @@ export function ExtractedFields({ extraction, findings }: { extraction: Extracti
                   const failing = failingAt(`lines[${i}].${key}`);
                   return (
                     <td key={key} className={`${td} ${money ? "text-right tabular-nums" : ""} ${failing.length ? "bg-red-50" : ""}`}>
-                      {money ? formatINR(line[key]) : line[key]}
+                      {key === "rate" ? formatRate(line.rate) : money ? formatINR(line[key]) : line[key]}
                       {line.unit && key === "qty" && ` ${line.unit}`}
                       <Flags failing={failing} />
                     </td>

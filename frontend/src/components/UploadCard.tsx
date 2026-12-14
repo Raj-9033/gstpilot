@@ -1,12 +1,14 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { ApiError, api, type Status } from "@/lib/api";
 import { formatUSD } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 
-type Message = { tone: "info" | "error"; text: string };
+/** A failure; `invoiceId` is set once the upload was accepted, so the user can still reach it. */
+type Failure = { text: string; invoiceId?: string };
 
 const POLL_MS = 2_000;
 const POLL_LIMIT_MS = 180_000;
@@ -52,59 +54,74 @@ export function UploadCard() {
   const router = useRouter();
   const status = useApi("status", api.status);
   const inputRef = useRef<HTMLInputElement>(null);
-  const mounted = useRef(true);
+  // Aborted on unmount (or when Next hides the route): nothing navigates or sets state after that.
+  const lifetime = useRef<AbortController | null>(null);
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
-  const [message, setMessage] = useState<Message | null>(null);
+  const [progress, setProgress] = useState<string | null>(null);
+  const [failure, setFailure] = useState<Failure | null>(null);
 
   useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
+    const controller = new AbortController();
+    lifetime.current = controller;
+    return () => controller.abort();
   }, []);
 
   const limits = status.data?.limits;
   const blocked = status.data ? disabledReason(status.data) : null;
   const disabled = busy || !status.data || blocked !== null;
 
-  async function waitUntilProcessed(id: string) {
+  /** Polls until processed; transient errors are retried until the deadline. False on timeout or abort. */
+  async function waitUntilProcessed(id: string, signal: AbortSignal) {
     const deadline = Date.now() + POLL_LIMIT_MS;
-    while (mounted.current && Date.now() < deadline) {
-      const invoice = await api.invoice(id);
-      if (invoice.status !== "queued" && invoice.status !== "processing") return true;
-      setMessage({ tone: "info", text: `Status: ${invoice.status}. Extracting fields and running checks…` });
+    while (!signal.aborted && Date.now() < deadline) {
+      try {
+        const invoice = await api.invoice(id, signal);
+        if (signal.aborted) return false;
+        if (invoice.status !== "queued" && invoice.status !== "processing") return true;
+        setProgress(`Status: ${invoice.status}. Extracting fields and running checks…`);
+      } catch {
+        if (signal.aborted) return false;
+        setProgress("Connection hiccup while checking progress; still trying…");
+      }
       await sleep(POLL_MS);
     }
     return false;
   }
 
   async function submit(file: File | undefined) {
-    if (!file || disabled) return;
+    const signal = lifetime.current?.signal;
+    if (!file || disabled || !signal) return;
+    setFailure(null);
     const problem = await validate(file, limits?.max_mb ?? 2);
-    if (problem) return setMessage({ tone: "error", text: problem });
+    if (signal.aborted) return;
+    if (problem) return setFailure({ text: problem });
 
     setBusy(true);
-    setMessage({ tone: "info", text: `Uploading ${file.name}…` });
+    setProgress(`Uploading ${file.name}…`);
     try {
       const accepted = await api.upload(file);
-      setMessage({
-        tone: "info",
-        text: accepted.duplicate
+      if (signal.aborted) return;
+      setProgress(
+        accepted.duplicate
           ? "Already processed, not charged again. Opening the existing result…"
           : "Uploaded. Extracting fields and running checks…",
-      });
-      if (await waitUntilProcessed(accepted.id)) {
-        router.push(`/invoices/${encodeURIComponent(accepted.id)}`);
-      } else if (mounted.current) {
-        setMessage({ tone: "error", text: `Still processing after 3 minutes. Check invoice ${accepted.id} in the list later.` });
-      }
+      );
+      const done = await waitUntilProcessed(accepted.id, signal);
+      if (signal.aborted) return;
+      if (done) return router.push(`/invoices/${encodeURIComponent(accepted.id)}`);
+      setProgress(null);
+      setFailure({ text: `Invoice ${accepted.id} is still processing after 3 minutes.`, invoiceId: accepted.id });
     } catch (err) {
-      setMessage({ tone: "error", text: uploadError(err, limits) });
+      if (signal.aborted) return;
+      setProgress(null);
+      setFailure({ text: uploadError(err, limits) });
       if (err instanceof ApiError && err.status === 503) status.reload();
     } finally {
-      setBusy(false);
-      if (inputRef.current) inputRef.current.value = "";
+      if (!signal.aborted) {
+        setBusy(false);
+        if (inputRef.current) inputRef.current.value = "";
+      }
     }
   }
 
@@ -155,20 +172,35 @@ export function UploadCard() {
       </div>
 
       {blocked && <p className="mt-2 text-sm text-amber-900">{blocked}</p>}
-      {status.error && <p className="mt-2 text-sm text-red-800">Could not load upload limits: {status.error.message}</p>}
+      {status.error && (
+        <p className="mt-2 text-sm text-red-800">
+          Could not load upload limits: {status.error.message}{" "}
+          <button type="button" onClick={status.reload} className="font-medium underline">
+            Retry
+          </button>
+        </p>
+      )}
       {status.data && (
         <p className="mt-2 text-xs text-slate-500">
           Live budget today: {formatUSD(status.data.spent_today_usd)} of {formatUSD(status.data.daily_cap_usd)} used.
         </p>
       )}
 
-      <p
-        aria-live="polite"
-        role="status"
-        className={`mt-2 min-h-5 text-sm ${message?.tone === "error" ? "text-red-800" : "text-slate-700"}`}
-      >
-        {message?.text}
+      <p role="status" aria-live="polite" className="mt-2 min-h-5 text-sm text-slate-700">
+        {progress}
       </p>
+      <div role="alert" className="text-sm text-red-800">
+        {failure && (
+          <p>
+            {failure.text}{" "}
+            {failure.invoiceId && (
+              <Link href={`/invoices/${encodeURIComponent(failure.invoiceId)}`} className="font-medium underline">
+                Open invoice {failure.invoiceId}
+              </Link>
+            )}
+          </p>
+        )}
+      </div>
     </section>
   );
 }

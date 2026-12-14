@@ -35,8 +35,8 @@ function FindingsTable({ findings, onOpen }: { findings: Finding[]; onOpen: Open
                 <span className="block text-xs text-slate-500">{f.severity}</span>
               </td>
               <td className={`${td} font-mono text-xs`}>{f.field}</td>
-              <td className={`${td} font-mono text-xs`}>{f.expected}</td>
-              <td className={`${td} font-mono text-xs text-red-800`}>{f.actual}</td>
+              <td className={`${td} font-mono text-xs`}>{f.expected ?? "—"}</td>
+              <td className={`${td} font-mono text-xs text-red-800`}>{f.actual ?? "—"}</td>
               <td className={td}>
                 <ClauseButton id={f.clause} onOpen={onOpen} />
               </td>
@@ -84,8 +84,10 @@ export function InvoiceDetail({ id }: { id: string }) {
 
   if (!inv) return <LoadState loading={invoice.loading} error={invoice.error} onRetry={invoice.reload} />;
 
-  const findings = inv.findings ?? [];
-  const pending = inv.status === "queued" || inv.status === "processing";
+  // "info" findings (e.g. ABOVE_APPROVAL_LIMIT) send the invoice to a person but are not failures.
+  const failures = (inv.findings ?? []).filter((f) => f.severity !== "info");
+  const notices = (inv.findings ?? []).filter((f) => f.severity === "info");
+  const refreshable = inv.status === "queued" || inv.status === "processing" || inv.status === "paused";
 
   return (
     <article className="space-y-4">
@@ -119,15 +121,17 @@ export function InvoiceDetail({ id }: { id: string }) {
           )}
         </div>
       )}
-      {pending && (
+      {refreshable && (
         <p role="status" className="rounded border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">
-          This invoice is still {inv.status}.{" "}
+          {inv.status === "paused"
+            ? `Processing is paused${inv.error ? `: ${inv.error}` : ""}. This is not a failure.`
+            : `This invoice is still ${inv.status}.`}{" "}
           <button type="button" onClick={invoice.reload} className="font-medium underline">
             Refresh
           </button>
         </p>
       )}
-      {inv.error && (
+      {inv.error && inv.status !== "paused" && (
         <p role="alert" className="rounded border border-red-200 bg-red-50 p-3 text-sm text-red-800">
           Processing failed: {inv.error}
         </p>
@@ -148,12 +152,19 @@ export function InvoiceDetail({ id }: { id: string }) {
         <div className="min-w-0 space-y-4">
           {inv.extraction && (
             <Section title="Extracted fields">
-              <ExtractedFields extraction={inv.extraction} findings={findings} />
+              <ExtractedFields extraction={inv.extraction} findings={failures} />
             </Section>
           )}
           {inv.findings && (
             <Section title="Failed checks">
-              <FindingsTable findings={findings} onOpen={setClauseId} />
+              <FindingsTable findings={failures} onOpen={setClauseId} />
+              {notices.map((f, i) => (
+                <p key={i} className="mt-3 rounded border border-slate-200 bg-slate-50 p-2 text-sm text-slate-700">
+                  <span aria-hidden>ⓘ </span>Needs approval (<ClauseButton id={f.clause || "AP-4.1"} onOpen={setClauseId} />
+                  ): {f.code}
+                  {f.actual && `, ${f.actual}`}
+                </p>
+              ))}
             </Section>
           )}
           {inv.agent && (

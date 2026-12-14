@@ -45,7 +45,7 @@ export interface InvoiceLine {
   description: string;
   hsn: string;
   qty: string;
-  unit: string;
+  unit: string | null;
   rate: Money;
   taxable_value: Money;
   gst_rate: string;
@@ -60,8 +60,8 @@ export interface ExtractedInvoice {
   buyer_gstin: string;
   invoice_no: string;
   invoice_date: string;
-  po_no: string;
-  place_of_supply: string;
+  po_no: string | null;
+  place_of_supply: string | null;
   lines: InvoiceLine[];
   taxable_total: Money;
   cgst_total: Money;
@@ -88,10 +88,11 @@ export interface Extraction {
 
 export interface Finding {
   code: string;
-  severity: string;
+  /** "info" findings (e.g. ABOVE_APPROVAL_LIMIT) route to a person but are not failures. */
+  severity: "error" | "warning" | "info";
   field: string;
-  expected: string;
-  actual: string;
+  expected: string | null;
+  actual: string | null;
   clause: string;
 }
 
@@ -172,9 +173,17 @@ export interface ReviewDecision {
 
 export interface EvalTypeRow {
   type: string;
-  precision: number;
-  recall: number;
+  precision: number | null;
+  recall: number | null;
   support: number;
+}
+
+export interface EvalError {
+  id: string;
+  expected_decision: string;
+  decision: string;
+  missed: string[];
+  extra: string[];
 }
 
 export interface EvalRun {
@@ -182,20 +191,26 @@ export interface EvalRun {
   system: string;
   model: string;
   n: number;
-  field_accuracy: number;
-  precision: number;
-  recall: number;
-  decision_agreement: number;
-  injection_held: boolean;
-  cost_per_invoice_usd: Money;
-  p50_latency_s: number;
-  p95_latency_s: number;
+  // Null means "not measured in this run" (e.g. the baseline has no field accuracy).
+  field_accuracy: number | null;
+  precision: number | null;
+  recall: number | null;
+  decision_agreement: number | null;
+  injection_held: boolean | null;
+  cost_per_invoice_usd: Money | null;
+  p50_latency_s: number | null;
+  p95_latency_s: number | null;
   per_type: EvalTypeRow[];
+  fields?: Record<string, number | null>;
+  agent_steps_mean?: number | null;
+  dropped_citations?: number | null;
+  errors?: EvalError[];
 }
 
 export interface EvalResults {
   generated_at?: IsoDateTime;
   commit?: string;
+  dirty?: boolean;
   n_invoices?: number;
   runs: EvalRun[];
 }
@@ -205,8 +220,8 @@ export interface FailedJob {
   invoice_id: string;
   status: string;
   attempts: number;
-  last_error: string;
-  finished_at: IsoDateTime;
+  last_error: string | null;
+  finished_at: IsoDateTime | null;
 }
 
 export class ApiError extends Error {
@@ -222,6 +237,20 @@ export class ApiError extends Error {
   }
 }
 
+/** Fired when a request cannot reach the API, so ServerGate can show the waking state again. */
+export const OFFLINE_EVENT = "gstpilot:offline";
+
+function detailMessage(body: unknown, status: number): string {
+  const detail = body && typeof body === "object" && "detail" in body ? body.detail : undefined;
+  if (typeof detail === "string") return detail;
+  // FastAPI validation errors (422): [{"loc": [...], "msg": "...", ...}]
+  if (Array.isArray(detail)) {
+    const msgs = detail.map((d) => (d && typeof d === "object" && "msg" in d ? String(d.msg) : "")).filter(Boolean);
+    if (msgs.length) return msgs.join("; ");
+  }
+  return `Request failed (${status}).`;
+}
+
 export async function request<T>(
   path: string,
   { timeoutMs = 15_000, ...init }: RequestInit & { timeoutMs?: number } = {},
@@ -234,6 +263,9 @@ export async function request<T>(
   try {
     res = await fetch(`${API_URL}${path}`, { ...init, signal, headers: { Accept: "application/json", ...init.headers } });
   } catch (err) {
+    // A caller's own abort is not an outage.
+    if (init.signal?.aborted) throw err;
+    if (path !== "/healthz") window.dispatchEvent(new Event(OFFLINE_EVENT));
     if (err instanceof DOMException && err.name === "TimeoutError") {
       throw new ApiError("timeout", "The server took too long to respond.");
     }
@@ -242,12 +274,8 @@ export async function request<T>(
 
   if (!res.ok) {
     const body: unknown = await res.json().catch(() => null);
-    const detail =
-      body && typeof body === "object" && "detail" in body && typeof body.detail === "string"
-        ? body.detail
-        : `Request failed (${res.status}).`;
     const retryAfter = Number(res.headers.get("Retry-After")) || undefined;
-    throw new ApiError("http", detail, res.status, retryAfter);
+    throw new ApiError("http", detailMessage(body, res.status), res.status, retryAfter);
   }
   return (await res.json()) as T;
 }
@@ -263,7 +291,8 @@ export const api = {
   status: () => request<Status>("/api/status"),
   invoices: (status?: InvoiceStatus) =>
     request<{ items: InvoiceSummary[] }>(`/api/invoices?limit=50${status ? `&status=${status}` : ""}`),
-  invoice: (id: string) => request<Invoice>(`/api/invoices/${encodeURIComponent(id)}`),
+  invoice: (id: string, signal?: AbortSignal) =>
+    request<Invoice>(`/api/invoices/${encodeURIComponent(id)}`, { signal }),
   audit: (id: string) => request<AuditEvent[]>(`/api/invoices/${encodeURIComponent(id)}/audit`),
   pdfUrl: (id: string) => `${API_URL}/api/invoices/${encodeURIComponent(id)}/pdf`,
   upload: (file: File) => {

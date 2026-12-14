@@ -1,7 +1,7 @@
 // Run with `npm test` (Node's built-in runner; Node strips the TypeScript types).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { formatINR, formatUSD } from "./format.ts";
+import { formatINR, formatPct, formatRate, formatUSD } from "./format.ts";
 
 test("INR uses Indian grouping and keeps paise exact", () => {
   assert.equal(formatINR("1234567.89"), "₹12,34,567.89");
@@ -19,4 +19,15 @@ test("USD costs keep sub-cent precision", () => {
 test("non-decimal and missing values are not coerced", () => {
   assert.equal(formatINR("n/a"), "n/a");
   assert.equal(formatINR(null), "—");
+});
+
+test("unit rates keep sub-paisa digits", () => {
+  assert.equal(formatRate("6.625"), "₹6.625");
+  assert.equal(formatRate("8.6"), "₹8.60");
+  assert.equal(formatRate("1234.123456"), "₹1,234.123456");
+});
+
+test("unmeasured metrics are not shown as zero", () => {
+  assert.equal(formatPct(null), "—");
+  assert.equal(formatPct(0.97), "97.0%");
 });

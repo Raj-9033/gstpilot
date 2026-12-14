@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { ApiError, api, type Review } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 import { ClauseButton } from "./ClauseDialog";
@@ -25,10 +25,8 @@ export function ReviewPanel({
 
   const decided = review.status !== "pending";
 
-  async function decide(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const decision = (e.nativeEvent as SubmitEvent).submitter?.getAttribute("value");
-    if (decision !== "approve" && decision !== "reject") return;
+  // Explicit buttons, no form submission: pressing Enter in a field must never pick a decision.
+  async function decide(decision: "approve" | "reject") {
     if (!reviewer.trim() || note.trim().length < MIN_NOTE) {
       return setError(`Enter your name and a reason of at least ${MIN_NOTE} characters (AP-4.4).`);
     }
@@ -68,7 +66,7 @@ export function ReviewPanel({
           <dd>{formatDateTime(review.decided_at)}</dd>
         </dl>
       ) : (
-        <form onSubmit={decide} className="space-y-3">
+        <form onSubmit={(e) => e.preventDefault()} className="space-y-3">
           <div>
             <label htmlFor="reviewer" className="block font-medium">
               Your name
@@ -76,6 +74,7 @@ export function ReviewPanel({
             <input
               id="reviewer"
               required
+              maxLength={80}
               value={reviewer}
               onChange={(e) => setReviewer(e.target.value)}
               autoComplete="name"
@@ -94,6 +93,7 @@ export function ReviewPanel({
               id="note"
               required
               minLength={MIN_NOTE}
+              maxLength={1000}
               rows={3}
               value={note}
               onChange={(e) => setNote(e.target.value)}
@@ -103,16 +103,16 @@ export function ReviewPanel({
           </div>
           <div className="flex gap-2">
             <button
-              type="submit"
-              value="approve"
+              type="button"
+              onClick={() => decide("approve")}
               disabled={submitting}
               className="rounded bg-emerald-700 px-3 py-1.5 font-medium text-white hover:bg-emerald-800 disabled:opacity-60"
             >
               Approve
             </button>
             <button
-              type="submit"
-              value="reject"
+              type="button"
+              onClick={() => decide("reject")}
               disabled={submitting}
               className="rounded bg-red-700 px-3 py-1.5 font-medium text-white hover:bg-red-800 disabled:opacity-60"
             >

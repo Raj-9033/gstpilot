@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { api } from "@/lib/api";
+import { OFFLINE_EVENT, api } from "@/lib/api";
 import { ServerReady } from "@/lib/useApi";
 
 type Phase = "checking" | "waking" | "ready" | "down";
@@ -49,6 +49,13 @@ export function ServerGate({ children }: { children: ReactNode }) {
     setPhase("checking");
     setAttempt((a) => a + 1);
   };
+
+  // The free tier sleeps again after ~15 idle minutes: any failed request re-arms the gate.
+  useEffect(() => {
+    if (!ready) return;
+    window.addEventListener(OFFLINE_EVENT, retry);
+    return () => window.removeEventListener(OFFLINE_EVENT, retry);
+  }, [ready]);
   return (
     <ServerReady value={ready}>
       {!ready && <WakingNotice phase={phase} onRetry={retry} />}
