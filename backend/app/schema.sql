@@ -56,3 +56,24 @@ CREATE TABLE IF NOT EXISTS invoices (
     created_at   timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS invoices_vendor_no_idx ON invoices (vendor_gstin, invoice_no);
+
+-- Every paid model call: the cost log, and the response cache. Same request (model, prompt,
+-- document, schema) = same cache_key = never paid twice (AP-7.2).
+CREATE TABLE IF NOT EXISTS llm_calls (
+    id                 bigserial PRIMARY KEY,
+    cache_key          text NOT NULL UNIQUE,
+    purpose            text NOT NULL,          -- extract | agent | baseline
+    invoice_id         text,
+    model              text NOT NULL,
+    prompt_version     text NOT NULL,
+    input_tokens       int NOT NULL,
+    output_tokens      int NOT NULL,
+    cache_read_tokens  int NOT NULL DEFAULT 0,
+    cache_write_tokens int NOT NULL DEFAULT 0,
+    cost_usd           numeric(12, 6) NOT NULL,
+    latency_ms         int NOT NULL,
+    job_id             uuid,                   -- DurableQ job that paid for it, if any
+    attempt            int,
+    response           jsonb NOT NULL,
+    created_at         timestamptz NOT NULL DEFAULT now()
+);

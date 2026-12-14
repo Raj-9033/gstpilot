@@ -11,6 +11,7 @@ dependencies = [
     "psycopg[binary,pool]>=3.2",
     "pdfplumber>=0.11.11",
     "durableq",
+    "anthropic>=2.20.0",
 ]
 
 [dependency-groups]
