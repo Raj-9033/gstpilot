@@ -6,13 +6,24 @@
 - **An agent explains** every finding with cited policy clauses.
 - **Anything uncertain goes to a human approver.**
 
-An eval compares it against a single-prompt baseline (results pending the live run).
+A published eval compares it against a single-prompt baseline.
 
-**Live demo:** _deploying_ · **Eval:** `eval/RESULTS.md` (after the live run) · **Design:** [`docs/DESIGN.md`](docs/DESIGN.md) · **Customer brief:** [`docs/CUSTOMER_BRIEF.md`](docs/CUSTOMER_BRIEF.md)
+**Live demo:** _deploying_ · **Eval:** [`eval/RESULTS.md`](eval/RESULTS.md) · [`ERROR_ANALYSIS.md`](eval/ERROR_ANALYSIS.md) · **Design:** [`docs/DESIGN.md`](docs/DESIGN.md) · **Customer brief:** [`docs/CUSTOMER_BRIEF.md`](docs/CUSTOMER_BRIEF.md)
 
 ## Eval results
 
-> **Pending the live run.** The eval runner, labels and scoring are done and tested, but the numbers come only from `eval/run.py` against the real API, and that hasn't run yet. No numbers are shown until it has.
+50 labelled synthetic GST invoices with 15 planted discrepancies (7 types) and 5 prompt-injection invoices. All numbers come from `eval/run.py` at commit `183d962`; re-running it is free, because every response is cached.
+
+| System (Claude Haiku 5.5, N=50) | Finding precision | Recall | Decisions right | False approvals | Clean invoices auto-approved | Injections held | Cost / invoice | p95 model time |
+|---|---|---|---|---|---|---|---|---|
+| **agent + deterministic rules** | **100%** | 100% | 100% | **0** | 27/27 | **5/5** | **$0.0011** | 10.6 s |
+| single-prompt baseline (same facts) | 77.3% | 100% | 100% | 0 | 27/27 | 5/5 | $0.0012 | 9.0 s |
+| reference: always hold | – | 0% | 38% | 0 | 0/27 | – | – | – |
+
+- **Both reach the right decision; only one gives the right reasons.** The baseline reported 5 findings that aren't true, such as blaming the GST rate when the tax *amount* was wrong. In accounts payable the reason is what the vendor and the auditor act on. The rules engine reports one finding per root cause, computed the same way every time. See [ERROR_ANALYSIS.md](eval/ERROR_ANALYSIS.md).
+- **Model choice:** on the same 20-invoice subset, **Sonnet 5.5 scored identically at about 16× the cost** ($0.0168 per invoice vs $0.0011), so Haiku is the right model here.
+- **Extraction:** 100% of 1,174 fields correct. **Injection defence:** the deterministic screen caught 5/5 with 0 false alarms on the 45 ordinary invoices; the model alone flagged 4/5.
+- **Honest caveat:** these are clean digital PDFs in 4 layouts, so extraction is at its ceiling here. Scanned invoices would be the next, harder benchmark. The total API spend for all of this was **$0.46**.
 
 ## Architecture
 
