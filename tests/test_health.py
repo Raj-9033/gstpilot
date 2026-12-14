@@ -1,6 +1,7 @@
 from fastapi.testclient import TestClient
 
-from app.main import DATABASE_URL, app
+from app.db import DATABASE_URL
+from app.main import app
 
 
 def test_healthz_reaches_db():

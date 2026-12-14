@@ -1,12 +1,9 @@
 """GSTPilot HTTP API."""
 
-import os
-
 import psycopg
 from fastapi import FastAPI
 
-DATABASE_URL = os.environ.get(
-    "DATABASE_URL", "postgresql://gstpilot:gstpilot@localhost:5434/gstpilot")
+from app.db import DATABASE_URL
 
 app = FastAPI(title="GSTPilot")
 

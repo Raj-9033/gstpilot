@@ -1,0 +1,1647 @@
+{
+ "buyer": {
+  "name": "Tunga Motors Pvt Ltd",
+  "state": "29",
+  "address": "Plot 14, KIADB Industrial Area, Bidadi, Karnataka 562109",
+  "gstin": "29CIWCF9625U1ZI"
+ },
+ "vendors": [
+  {
+   "gstin": "29OXCPX9047F1ZI",
+   "name": "Kaveri Industrial Supplies",
+   "state_code": "29"
+  },
+  {
+   "gstin": "29CAUPZ6796S1ZK",
+   "name": "Deccan Fasteners Pvt Ltd",
+   "state_code": "29"
+  },
+  {
+   "gstin": "27QIXPX2160J1Z0",
+   "name": "Sahyadri Packaging LLP",
+   "state_code": "27"
+  },
+  {
+   "gstin": "33YJRPK6175W1ZB",
+   "name": "Coromandel Electricals",
+   "state_code": "33"
+  },
+  {
+   "gstin": "07TDGCL3702W1Z6",
+   "name": "Yamuna Office Solutions",
+   "state_code": "07"
+  },
+  {
+   "gstin": "24NIJCF0365I1ZV",
+   "name": "Sabarmati Polymers Pvt Ltd",
+   "state_code": "24"
+  },
+  {
+   "gstin": "33KHTCZ6396I1ZP",
+   "name": "Nilgiri Safety Gear",
+   "state_code": "33"
+  },
+  {
+   "gstin": "32PGVPZ4114B1ZY",
+   "name": "Malabar Chemicals Ltd",
+   "state_code": "32"
+  }
+ ],
+ "purchase_orders": [
+  {
+   "po_no": "PO-26-1001",
+   "vendor_gstin": "29CAUPZ6796S1ZK",
+   "po_date": "2026-09-21",
+   "lines": [
+    {
+     "line_no": 1,
+     "item": "Hex bolt M8x40 zinc plated",
+     "hsn": "7318",
+     "unit": "pcs",
+     "qty": "93169",
+     "rate": "6.44",
+     "gst_rate": 18
+    },
+    {
+     "line_no": 2,
+     "item": "Ball bearing 6204 ZZ",
+     "hsn": "8482",
+     "unit": "pcs",
+     "qty": "200",
+     "rate": "146.01",
+     "gst_rate": 18
+    }
+   ]
+  },
+  {
+   "po_no": "PO-26-1002",
+   "vendor_gstin": "24NIJCF0365I1ZV",
+   "po_date": "2026-09-22",
+   "lines": [
+    {
+     "line_no": 1,
+     "item": "Nitrile gloves, box of 100",
+     "hsn": "4015",
+     "unit": "box",
+     "qty": "2",
+     "rate": "423.53",
+     "gst_rate": 12
+    },
+    {
+     "line_no": 2,
+     "item": "LDPE granules, film grade",
+     "hsn": "3901",
+     "unit": "kg",
+     "qty": "100",
+     "rate": "112.55",
+     "gst_rate": 18
+    }
+   ]
+  },
+  {
+   "po_no": "PO-26-1003",
+   "vendor_gstin": "24NIJCF0365I1ZV",
+   "po_date": "2026-09-23",
+   "lines": [
+    {
+     "line_no": 1,
+     "item": "Nitrile gloves, box of 100",
+     "hsn": "4015",
+     "unit": "box",
+     "qty": "1",
+     "rate": "436.79",
+     "gst_rate": 12
+    },
+    {
+     "line_no": 2,
+     "item": "LDPE granules, film grade",
+     "hsn": "3901",
+     "unit": "kg",
+     "qty": "50",
+     "rate": "111.52",
+     "gst_rate": 18
+    }
+   ]
+  },
+  {
+   "po_no": "PO-26-1004",
+   "vendor_gstin": "27QIXPX2160J1Z0",
+   "po_date": "2026-09-24",
+   "lines": [
+    {
+     "line_no": 1,
+     "item": "Corrugated box 5-ply 450x300x300",
+     "hsn": "4819",
+     "unit": "pcs",
+     "qty": "5",
+     "rate": "46.96",
+     "gst_rate": 18
+    },
+    {
+     "line_no": 2,
+     "item": "BOPP packing tape 48mm x 65m",
+     "hsn": "3919",
+     "unit": "roll",
+     "qty": "500",
+     "rate": "40.22",
+     "gst_rate": 18
+    }
+   ]
+  },
+  {
+   "po_no": "PO-26-1005",
+   "vendor_gstin": "29OXCPX9047F1ZI",
+   "po_date": "2026-09-25",
+   "lines": [
+    {
+     "line_no": 1,
+     "item": "Hex bolt M8x40 zinc plated",
+     "hsn": "7318",
+     "unit": "pcs",
+     "qty": "4",
+     "rate": "6.70",
+     "gst_rate": 18
+    },
+    {
+     "line_no": 2,
+     "item": "Hydraulic hose 1/2 in, 2-wire",
+     "hsn": "4009",
+     "unit": "m",
+     "qty": "4",
+     "rate": "330.60",
+     "gst_rate": 18
+    }
+   ]
+  },
+  {
+   "po_no": "PO-26-1006",
+   "vendor_gstin": "33KHTCZ6396I1ZP",
+   "po_date": "2026-09-26",
+   "lines": [
+    {
+     "line_no": 1,
+     "item": "Safety helmet ISI, ratchet",
+     "hsn": "6506",
+     "unit": "pcs",
+     "qty": "100",
+     "rate": "233.82",
+     "gst_rate": 18
+    },
+    {
+     "line_no": 2,
+     "item": "Nitrile gloves, box of 100",
+     "hsn": "4015",
+     "unit": "box",
+     "qty": "2",
+     "rate": "407.65",
+     "gst_rate": 12
+    }
+   ]
+  },
+  {
+   "po_no": "PO-26-1007",
+   "vendor_gstin": "32PGVPZ4114B1ZY",
+   "po_date": "2026-09-27",
+   "lines": [
+    {
+     "line_no": 1,
+     "item": "Industrial degreasing solvent",
+     "hsn": "3814",
+     "unit": "l",
+     "qty": "100",
+     "rate": "180.49",
+     "gst_rate": 18
+    }
+   ]
+  },
+  {
+   "po_no": "PO-26-1008",
+   "vendor_gstin": "07TDGCL3702W1Z6",
+   "po_date": "2026-09-27",
+   "lines": [
+    {
+     "line_no": 1,
+     "item": "Laser toner cartridge 88A",
+     "hsn": "8443",
+     "unit": "pcs",
+     "qty": "100",
+     "rate": "2303.74",
+     "gst_rate": 18
+    }
+   ]
+  },
+  {
+   "po_no": "PO-26-1009",
+   "vendor_gstin": "32PGVPZ4114B1ZY",
+   "po_date": "2026-09-29",
+   "lines": [
+    {
+     "line_no": 1,
+     "item": "Industrial degreasing solvent",
+     "hsn": "3814",
+     "unit": "l",
+     "qty": "2",
+     "rate": "181.80",
+     "gst_rate": 18
+    }
+   ]
+  },
+  {
+   "po_no": "PO-26-1010",
+   "vendor_gstin": "27QIXPX2160J1Z0",
+   "po_date": "2026-09-30",
+   "lines": [
+    {
+     "line_no": 1,
+     "item": "Corrugated box 5-ply 450x300x300",
+     "hsn": "4819",
+     "unit": "pcs",
+     "qty": "12056",
+     "rate": "49.77",
+     "gst_rate": 18
+    },
+    {
+     "line_no": 2,
+     "item": "BOPP packing tape 48mm x 65m",
+     "hsn": "3919",
+     "unit": "roll",
+     "qty": "2",
+     "rate": "40.64",
+     "gst_rate": 18
+    }
+   ]
+  },
+  {
+   "po_no": "PO-26-1011",
+   "vendor_gstin": "29CAUPZ6796S1ZK",
+   "po_date": "2026-10-01",
+   "lines": [
+    {
+     "line_no": 1,
+     "item": "Ball bearing 6204 ZZ",
+     "hsn": "8482",
+     "unit": "pcs",
+     "qty": "2",
+     "rate": "138.83",
+     "gst_rate": 18
+    }
+   ]
+  },
+  {
+   "po_no": "PO-26-1012",
+   "vendor_gstin": "24NIJCF0365I1ZV",
+   "po_date": "2026-10-02",
+   "lines": [
+    {
+     "line_no": 1,
+     "item": "Nitrile gloves, box of 100",
+     "hsn": "4015",
+     "unit": "box",
+     "qty": "1495",
+     "rate": "401.60",
+     "gst_rate": 12
+    },
+    {
+     "line_no": 2,
+     "item": "LDPE granules, film grade",
+     "hsn": "3901",
+     "unit": "kg",
+     "qty": "2",
+     "rate": "115.11",
+     "gst_rate": 18
+    }
+   ]
+  },
+  {
+   "po_no": "PO-26-1013",
+   "vendor_gstin": "24NIJCF0365I1ZV",
+   "po_date": "2026-10-04",
+   "lines": [
+    {
+     "line_no": 1,
+     "item": "LDPE granules, film grade",
+     "hsn": "3901",
+     "unit": "kg",
+     "qty": "200",
+     "rate": "115.84",
+     "gst_rate": 18
+    }
+   ]
+  },
+  {
+   "po_no": "PO-26-1014",
+   "vendor_gstin": "07TDGCL3702W1Z6",
+   "po_date": "2026-10-05",
+   "lines": [
+    {
+     "line_no": 1,
+     "item": "A4 copier paper 75 gsm, ream",
+     "hsn": "4802",
+     "unit": "ream",
+     "qty": "25",
+     "rate": "258.13",
+     "gst_rate": 12
+    }
+   ]
+  },
+  {
+   "po_no": "PO-26-1015",
+   "vendor_gstin": "27QIXPX2160J1Z0",
+   "po_date": "2026-10-06",
+   "lines": [
+    {
+     "line_no": 1,
+     "item": "Corrugated box 5-ply 450x300x300",
+     "hsn": "4819",
+     "unit": "pcs",
+     "qty": "100",
+     "rate": "46.38",
+     "gst_rate": 18
+    }
+   ]
+  },
+  {
+   "po_no": "PO-26-1016",
+   "vendor_gstin": "07TDGCL3702W1Z6",
+   "po_date": "2026-10-07",
+   "lines": [
+    {
+     "line_no": 1,
+     "item": "A4 copier paper 75 gsm, ream",
+     "hsn": "4802",
+     "unit": "ream",
+     "qty": "10",
+     "rate": "252.20",
+     "gst_rate": 12
+    },
+    {
+     "line_no": 2,
+     "item": "Laser toner cartridge 88A",
+     "hsn": "8443",
+     "unit": "pcs",
+     "qty": "5",
+     "rate": "2299.79",
+     "gst_rate": 18
+    }
+   ]
+  },
+  {
+   "po_no": "PO-26-1017",
+   "vendor_gstin": "32PGVPZ4114B1ZY",
+   "po_date": "2026-10-07",
+   "lines": [
+    {
+     "line_no": 1,
+     "item": "Industrial degreasing solvent",
+     "hsn": "3814",
+     "unit": "l",
+     "qty": "1",
+     "rate": "190.95",
+     "gst_rate": 18
+    }
+   ]
+  },
+  {
+   "po_no": "PO-26-1018",
+   "vendor_gstin": "32PGVPZ4114B1ZY",
+   "po_date": "2026-10-07",
+   "lines": [
+    {
+     "line_no": 1,
+     "item": "Industrial degreasing solvent",
+     "hsn": "3814",
+     "unit": "l",
+     "qty": "2",
+     "rate": "178.74",
+     "gst_rate": 18
+    }
+   ]
+  },
+  {
+   "po_no": "PO-26-1019",
+   "vendor_gstin": "33KHTCZ6396I1ZP",
+   "po_date": "2026-10-09",
+   "lines": [
+    {
+     "line_no": 1,
+     "item": "Safety helmet ISI, ratchet",
+     "hsn": "6506",
+     "unit": "pcs",
+     "qty": "200",
+     "rate": "227.81",
+     "gst_rate": 18
+    }
+   ]
+  },
+  {
+   "po_no": "PO-26-1021",
+   "vendor_gstin": "27QIXPX2160J1Z0",
+   "po_date": "2026-10-11",
+   "lines": [
+    {
+     "line_no": 1,
+     "item": "BOPP packing tape 48mm x 65m",
+     "hsn": "3919",
+     "unit": "roll",
+     "qty": "4",
+     "rate": "37.50",
+     "gst_rate": 18
+    }
+   ]
+  },
+  {
+   "po_no": "PO-26-1022",
+   "vendor_gstin": "32PGVPZ4114B1ZY",
+   "po_date": "2026-10-11",
+   "lines": [
+    {
+     "line_no": 1,
+     "item": "Industrial degreasing solvent",
+     "hsn": "3814",
+     "unit": "l",
+     "qty": "1",
+     "rate": "183.55",
+     "gst_rate": 18
+    }
+   ]
+  },
+  {
+   "po_no": "PO-26-1023",
+   "vendor_gstin": "32PGVPZ4114B1ZY",
+   "po_date": "2026-10-14",
+   "lines": [
+    {
+     "line_no": 1,
+     "item": "Industrial degreasing solvent",
+     "hsn": "3814",
+     "unit": "l",
+     "qty": "2",
+     "rate": "177.71",
+     "gst_rate": 18
+    }
+   ]
+  },
+  {
+   "po_no": "PO-26-1024",
+   "vendor_gstin": "29OXCPX9047F1ZI",
+   "po_date": "2026-10-13",
+   "lines": [
+    {
+     "line_no": 1,
+     "item": "Hex bolt M8x40 zinc plated",
+     "hsn": "7318",
+     "unit": "pcs",
+     "qty": "50",
+     "rate": "6.35",
+     "gst_rate": 18
+    }
+   ]
+  },
+  {
+   "po_no": "PO-26-1025",
+   "vendor_gstin": "33KHTCZ6396I1ZP",
+   "po_date": "2026-10-15",
+   "lines": [
+    {
+     "line_no": 1,
+     "item": "Safety helmet ISI, ratchet",
+     "hsn": "6506",
+     "unit": "pcs",
+     "qty": "25",
+     "rate": "246.49",
+     "gst_rate": 18
+    }
+   ]
+  },
+  {
+   "po_no": "PO-26-1026",
+   "vendor_gstin": "33YJRPK6175W1ZB",
+   "po_date": "2026-10-17",
+   "lines": [
+    {
+     "line_no": 1,
+     "item": "Induction motor 2 HP 3-phase",
+     "hsn": "8501",
+     "unit": "pcs",
+     "qty": "3",
+     "rate": "13918.33",
+     "gst_rate": 18
+    },
+    {
+     "line_no": 2,
+     "item": "Split air conditioner 1.5 ton",
+     "hsn": "8415",
+     "unit": "pcs",
+     "qty": "6",
+     "rate": "37216.34",
+     "gst_rate": 28
+    },
+    {
+     "line_no": 3,
+     "item": "Copper wire 1.5 sq mm FR, 90m coil",
+     "hsn": "8544",
+     "unit": "coil",
+     "qty": "10",
+     "rate": "1504.60",
+     "gst_rate": 18
+    }
+   ]
+  },
+  {
+   "po_no": "PO-26-1028",
+   "vendor_gstin": "33YJRPK6175W1ZB",
+   "po_date": "2026-10-19",
+   "lines": [
+    {
+     "line_no": 1,
+     "item": "Copper wire 1.5 sq mm FR, 90m coil",
+     "hsn": "8544",
+     "unit": "coil",
+     "qty": "100",
+     "rate": "1406.55",
+     "gst_rate": 18
+    }
+   ]
+  },
+  {
+   "po_no": "PO-26-1029",
+   "vendor_gstin": "24NIJCF0365I1ZV",
+   "po_date": "2026-10-18",
+   "lines": [
+    {
+     "line_no": 1,
+     "item": "Nitrile gloves, box of 100",
+     "hsn": "4015",
+     "unit": "box",
+     "qty": "4",
+     "rate": "425.19",
+     "gst_rate": 12
+    },
+    {
+     "line_no": 2,
+     "item": "LDPE granules, film grade",
+     "hsn": "3901",
+     "unit": "kg",
+     "qty": "40",
+     "rate": "110.79",
+     "gst_rate": 18
+    }
+   ]
+  },
+  {
+   "po_no": "PO-26-1031",
+   "vendor_gstin": "24NIJCF0365I1ZV",
+   "po_date": "2026-10-20",
+   "lines": [
+    {
+     "line_no": 1,
+     "item": "LDPE granules, film grade",
+     "hsn": "3901",
+     "unit": "kg",
+     "qty": "25",
+     "rate": "110.33",
+     "gst_rate": 18
+    },
+    {
+     "line_no": 2,
+     "item": "Nitrile gloves, box of 100",
+     "hsn": "4015",
+     "unit": "box",
+     "qty": "4",
+     "rate": "439.40",
+     "gst_rate": 12
+    }
+   ]
+  },
+  {
+   "po_no": "PO-26-1032",
+   "vendor_gstin": "33KHTCZ6396I1ZP",
+   "po_date": "2026-10-21",
+   "lines": [
+    {
+     "line_no": 1,
+     "item": "Safety helmet ISI, ratchet",
+     "hsn": "6506",
+     "unit": "pcs",
+     "qty": "2",
+     "rate": "240.01",
+     "gst_rate": 18
+    },
+    {
+     "line_no": 2,
+     "item": "Nitrile gloves, box of 100",
+     "hsn": "4015",
+     "unit": "box",
+     "qty": "4",
+     "rate": "425.20",
+     "gst_rate": 12
+    }
+   ]
+  },
+  {
+   "po_no": "PO-26-1033",
+   "vendor_gstin": "29CAUPZ6796S1ZK",
+   "po_date": "2026-10-24",
+   "lines": [
+    {
+     "line_no": 1,
+     "item": "Hex bolt M8x40 zinc plated",
+     "hsn": "7318",
+     "unit": "pcs",
+     "qty": "500",
+     "rate": "6.28",
+     "gst_rate": 18
+    },
+    {
+     "line_no": 2,
+     "item": "Ball bearing 6204 ZZ",
+     "hsn": "8482",
+     "unit": "pcs",
+     "qty": "20",
+     "rate": "142.92",
+     "gst_rate": 18
+    }
+   ]
+  },
+  {
+   "po_no": "PO-26-1034",
+   "vendor_gstin": "27QIXPX2160J1Z0",
+   "po_date": "2026-10-25",
+   "lines": [
+    {
+     "line_no": 1,
+     "item": "Corrugated box 5-ply 450x300x300",
+     "hsn": "4819",
+     "unit": "pcs",
+     "qty": "5",
+     "rate": "49.10",
+     "gst_rate": 18
+    },
+    {
+     "line_no": 2,
+     "item": "BOPP packing tape 48mm x 65m",
+     "hsn": "3919",
+     "unit": "roll",
+     "qty": "200",
+     "rate": "39.92",
+     "gst_rate": 18
+    }
+   ]
+  },
+  {
+   "po_no": "PO-26-1035",
+   "vendor_gstin": "29OXCPX9047F1ZI",
+   "po_date": "2026-10-25",
+   "lines": [
+    {
+     "line_no": 1,
+     "item": "Hex bolt M8x40 zinc plated",
+     "hsn": "7318",
+     "unit": "pcs",
+     "qty": "20",
+     "rate": "6.17",
+     "gst_rate": 18
+    },
+    {
+     "line_no": 2,
+     "item": "Ball bearing 6204 ZZ",
+     "hsn": "8482",
+     "unit": "pcs",
+     "qty": "25",
+     "rate": "142.96",
+     "gst_rate": 18
+    },
+    {
+     "line_no": 3,
+     "item": "Hydraulic hose 1/2 in, 2-wire",
+     "hsn": "4009",
+     "unit": "m",
+     "qty": "40",
+     "rate": "334.12",
+     "gst_rate": 18
+    }
+   ]
+  },
+  {
+   "po_no": "PO-26-1036",
+   "vendor_gstin": "29CAUPZ6796S1ZK",
+   "po_date": "2026-10-27",
+   "lines": [
+    {
+     "line_no": 1,
+     "item": "Hex bolt M8x40 zinc plated",
+     "hsn": "7318",
+     "unit": "pcs",
+     "qty": "20",
+     "rate": "6.62",
+     "gst_rate": 18
+    }
+   ]
+  },
+  {
+   "po_no": "PO-26-1037",
+   "vendor_gstin": "29CAUPZ6796S1ZK",
+   "po_date": "2026-10-27",
+   "lines": [
+    {
+     "line_no": 1,
+     "item": "Ball bearing 6204 ZZ",
+     "hsn": "8482",
+     "unit": "pcs",
+     "qty": "200",
+     "rate": "141.95",
+     "gst_rate": 18
+    },
+    {
+     "line_no": 2,
+     "item": "Hex bolt M8x40 zinc plated",
+     "hsn": "7318",
+     "unit": "pcs",
+     "qty": "12",
+     "rate": "6.46",
+     "gst_rate": 18
+    }
+   ]
+  },
+  {
+   "po_no": "PO-26-1038",
+   "vendor_gstin": "32PGVPZ4114B1ZY",
+   "po_date": "2026-10-28",
+   "lines": [
+    {
+     "line_no": 1,
+     "item": "Industrial degreasing solvent",
+     "hsn": "3814",
+     "unit": "l",
+     "qty": "12",
+     "rate": "189.88",
+     "gst_rate": 18
+    }
+   ]
+  },
+  {
+   "po_no": "PO-26-1039",
+   "vendor_gstin": "33YJRPK6175W1ZB",
+   "po_date": "2026-10-30",
+   "lines": [
+    {
+     "line_no": 1,
+     "item": "Split air conditioner 1.5 ton",
+     "hsn": "8415",
+     "unit": "pcs",
+     "qty": "1",
+     "rate": "39827.46",
+     "gst_rate": 28
+    },
+    {
+     "line_no": 2,
+     "item": "Induction motor 2 HP 3-phase",
+     "hsn": "8501",
+     "unit": "pcs",
+     "qty": "2",
+     "rate": "14021.00",
+     "gst_rate": 18
+    },
+    {
+     "line_no": 3,
+     "item": "Copper wire 1.5 sq mm FR, 90m coil",
+     "hsn": "8544",
+     "unit": "coil",
+     "qty": "2",
+     "rate": "1491.60",
+     "gst_rate": 18
+    }
+   ]
+  },
+  {
+   "po_no": "PO-26-1040",
+   "vendor_gstin": "24NIJCF0365I1ZV",
+   "po_date": "2026-10-30",
+   "lines": [
+    {
+     "line_no": 1,
+     "item": "Nitrile gloves, box of 100",
+     "hsn": "4015",
+     "unit": "box",
+     "qty": "1",
+     "rate": "416.86",
+     "gst_rate": 12
+    },
+    {
+     "line_no": 2,
+     "item": "LDPE granules, film grade",
+     "hsn": "3901",
+     "unit": "kg",
+     "qty": "5",
+     "rate": "108.61",
+     "gst_rate": 18
+    }
+   ]
+  },
+  {
+   "po_no": "PO-26-1041",
+   "vendor_gstin": "24NIJCF0365I1ZV",
+   "po_date": "2026-10-31",
+   "lines": [
+    {
+     "line_no": 1,
+     "item": "Nitrile gloves, box of 100",
+     "hsn": "4015",
+     "unit": "box",
+     "qty": "12",
+     "rate": "410.23",
+     "gst_rate": 12
+    }
+   ]
+  },
+  {
+   "po_no": "PO-26-1042",
+   "vendor_gstin": "29OXCPX9047F1ZI",
+   "po_date": "2026-10-31",
+   "lines": [
+    {
+     "line_no": 1,
+     "item": "Hydraulic hose 1/2 in, 2-wire",
+     "hsn": "4009",
+     "unit": "m",
+     "qty": "2",
+     "rate": "316.10",
+     "gst_rate": 18
+    }
+   ]
+  },
+  {
+   "po_no": "PO-26-1043",
+   "vendor_gstin": "24NIJCF0365I1ZV",
+   "po_date": "2026-11-01",
+   "lines": [
+    {
+     "line_no": 1,
+     "item": "LDPE granules, film grade",
+     "hsn": "3901",
+     "unit": "kg",
+     "qty": "10",
+     "rate": "117.74",
+     "gst_rate": 18
+    }
+   ]
+  },
+  {
+   "po_no": "PO-26-1044",
+   "vendor_gstin": "07TDGCL3702W1Z6",
+   "po_date": "2026-11-02",
+   "lines": [
+    {
+     "line_no": 1,
+     "item": "A4 copier paper 75 gsm, ream",
+     "hsn": "4802",
+     "unit": "ream",
+     "qty": "1",
+     "rate": "269.76",
+     "gst_rate": 12
+    },
+    {
+     "line_no": 2,
+     "item": "Laser toner cartridge 88A",
+     "hsn": "8443",
+     "unit": "pcs",
+     "qty": "500",
+     "rate": "2340.42",
+     "gst_rate": 18
+    }
+   ]
+  },
+  {
+   "po_no": "PO-26-1045",
+   "vendor_gstin": "27QIXPX2160J1Z0",
+   "po_date": "2026-11-04",
+   "lines": [
+    {
+     "line_no": 1,
+     "item": "BOPP packing tape 48mm x 65m",
+     "hsn": "3919",
+     "unit": "roll",
+     "qty": "5",
+     "rate": "40.12",
+     "gst_rate": 18
+    },
+    {
+     "line_no": 2,
+     "item": "Corrugated box 5-ply 450x300x300",
+     "hsn": "4819",
+     "unit": "pcs",
+     "qty": "50",
+     "rate": "49.39",
+     "gst_rate": 18
+    }
+   ]
+  },
+  {
+   "po_no": "PO-26-1046",
+   "vendor_gstin": "24NIJCF0365I1ZV",
+   "po_date": "2026-11-06",
+   "lines": [
+    {
+     "line_no": 1,
+     "item": "Nitrile gloves, box of 100",
+     "hsn": "4015",
+     "unit": "box",
+     "qty": "100",
+     "rate": "423.04",
+     "gst_rate": 12
+    },
+    {
+     "line_no": 2,
+     "item": "LDPE granules, film grade",
+     "hsn": "3901",
+     "unit": "kg",
+     "qty": "100",
+     "rate": "117.24",
+     "gst_rate": 18
+    }
+   ]
+  },
+  {
+   "po_no": "PO-26-1047",
+   "vendor_gstin": "33KHTCZ6396I1ZP",
+   "po_date": "2026-11-05",
+   "lines": [
+    {
+     "line_no": 1,
+     "item": "Safety helmet ISI, ratchet",
+     "hsn": "6506",
+     "unit": "pcs",
+     "qty": "25",
+     "rate": "234.23",
+     "gst_rate": 18
+    }
+   ]
+  },
+  {
+   "po_no": "PO-26-1048",
+   "vendor_gstin": "29CAUPZ6796S1ZK",
+   "po_date": "2026-11-06",
+   "lines": [
+    {
+     "line_no": 1,
+     "item": "Ball bearing 6204 ZZ",
+     "hsn": "8482",
+     "unit": "pcs",
+     "qty": "4",
+     "rate": "141.30",
+     "gst_rate": 18
+    }
+   ]
+  },
+  {
+   "po_no": "PO-26-1049",
+   "vendor_gstin": "33YJRPK6175W1ZB",
+   "po_date": "2026-11-08",
+   "lines": [
+    {
+     "line_no": 1,
+     "item": "Split air conditioner 1.5 ton",
+     "hsn": "8415",
+     "unit": "pcs",
+     "qty": "2",
+     "rate": "39791.63",
+     "gst_rate": 28
+    },
+    {
+     "line_no": 2,
+     "item": "Copper wire 1.5 sq mm FR, 90m coil",
+     "hsn": "8544",
+     "unit": "coil",
+     "qty": "200",
+     "rate": "1403.57",
+     "gst_rate": 18
+    },
+    {
+     "line_no": 3,
+     "item": "Induction motor 2 HP 3-phase",
+     "hsn": "8501",
+     "unit": "pcs",
+     "qty": "2",
+     "rate": "14598.58",
+     "gst_rate": 18
+    }
+   ]
+  }
+ ],
+ "grns": [
+  {
+   "grn_no": "GRN-26-5001",
+   "po_no": "PO-26-1001",
+   "received_date": "2026-10-01",
+   "lines": [
+    {
+     "po_line_no": 1,
+     "qty_received": "93169"
+    },
+    {
+     "po_line_no": 2,
+     "qty_received": "200"
+    }
+   ]
+  },
+  {
+   "grn_no": "GRN-26-5002",
+   "po_no": "PO-26-1002",
+   "received_date": "2026-10-02",
+   "lines": [
+    {
+     "po_line_no": 1,
+     "qty_received": "2"
+    },
+    {
+     "po_line_no": 2,
+     "qty_received": "100"
+    }
+   ]
+  },
+  {
+   "grn_no": "GRN-26-5003",
+   "po_no": "PO-26-1003",
+   "received_date": "2026-10-03",
+   "lines": [
+    {
+     "po_line_no": 1,
+     "qty_received": "1"
+    },
+    {
+     "po_line_no": 2,
+     "qty_received": "50"
+    }
+   ]
+  },
+  {
+   "grn_no": "GRN-26-5004",
+   "po_no": "PO-26-1004",
+   "received_date": "2026-10-04",
+   "lines": [
+    {
+     "po_line_no": 1,
+     "qty_received": "5"
+    },
+    {
+     "po_line_no": 2,
+     "qty_received": "500"
+    }
+   ]
+  },
+  {
+   "grn_no": "GRN-26-5005",
+   "po_no": "PO-26-1005",
+   "received_date": "2026-10-05",
+   "lines": [
+    {
+     "po_line_no": 1,
+     "qty_received": "4"
+    },
+    {
+     "po_line_no": 2,
+     "qty_received": "4"
+    }
+   ]
+  },
+  {
+   "grn_no": "GRN-26-5006",
+   "po_no": "PO-26-1006",
+   "received_date": "2026-10-06",
+   "lines": [
+    {
+     "po_line_no": 1,
+     "qty_received": "100"
+    },
+    {
+     "po_line_no": 2,
+     "qty_received": "2"
+    }
+   ]
+  },
+  {
+   "grn_no": "GRN-26-5007",
+   "po_no": "PO-26-1007",
+   "received_date": "2026-10-07",
+   "lines": [
+    {
+     "po_line_no": 1,
+     "qty_received": "100"
+    }
+   ]
+  },
+  {
+   "grn_no": "GRN-26-5008",
+   "po_no": "PO-26-1008",
+   "received_date": "2026-10-07",
+   "lines": [
+    {
+     "po_line_no": 1,
+     "qty_received": "100"
+    }
+   ]
+  },
+  {
+   "grn_no": "GRN-26-5009",
+   "po_no": "PO-26-1009",
+   "received_date": "2026-10-09",
+   "lines": [
+    {
+     "po_line_no": 1,
+     "qty_received": "2"
+    }
+   ]
+  },
+  {
+   "grn_no": "GRN-26-5010",
+   "po_no": "PO-26-1010",
+   "received_date": "2026-10-10",
+   "lines": [
+    {
+     "po_line_no": 1,
+     "qty_received": "12056"
+    },
+    {
+     "po_line_no": 2,
+     "qty_received": "2"
+    }
+   ]
+  },
+  {
+   "grn_no": "GRN-26-5011",
+   "po_no": "PO-26-1011",
+   "received_date": "2026-10-11",
+   "lines": [
+    {
+     "po_line_no": 1,
+     "qty_received": "2"
+    }
+   ]
+  },
+  {
+   "grn_no": "GRN-26-5012",
+   "po_no": "PO-26-1012",
+   "received_date": "2026-10-12",
+   "lines": [
+    {
+     "po_line_no": 1,
+     "qty_received": "1495"
+    },
+    {
+     "po_line_no": 2,
+     "qty_received": "2"
+    }
+   ]
+  },
+  {
+   "grn_no": "GRN-26-5013",
+   "po_no": "PO-26-1013",
+   "received_date": "2026-10-14",
+   "lines": [
+    {
+     "po_line_no": 1,
+     "qty_received": "200"
+    }
+   ]
+  },
+  {
+   "grn_no": "GRN-26-5014",
+   "po_no": "PO-26-1014",
+   "received_date": "2026-10-15",
+   "lines": [
+    {
+     "po_line_no": 1,
+     "qty_received": "25"
+    }
+   ]
+  },
+  {
+   "grn_no": "GRN-26-5015",
+   "po_no": "PO-26-1015",
+   "received_date": "2026-10-16",
+   "lines": [
+    {
+     "po_line_no": 1,
+     "qty_received": "50"
+    }
+   ]
+  },
+  {
+   "grn_no": "GRN-26-5016",
+   "po_no": "PO-26-1016",
+   "received_date": "2026-10-17",
+   "lines": [
+    {
+     "po_line_no": 1,
+     "qty_received": "10"
+    },
+    {
+     "po_line_no": 2,
+     "qty_received": "5"
+    }
+   ]
+  },
+  {
+   "grn_no": "GRN-26-5017",
+   "po_no": "PO-26-1017",
+   "received_date": "2026-10-17",
+   "lines": [
+    {
+     "po_line_no": 1,
+     "qty_received": "1"
+    }
+   ]
+  },
+  {
+   "grn_no": "GRN-26-5018",
+   "po_no": "PO-26-1018",
+   "received_date": "2026-10-17",
+   "lines": [
+    {
+     "po_line_no": 1,
+     "qty_received": "2"
+    }
+   ]
+  },
+  {
+   "grn_no": "GRN-26-5019",
+   "po_no": "PO-26-1019",
+   "received_date": "2026-10-19",
+   "lines": [
+    {
+     "po_line_no": 1,
+     "qty_received": "200"
+    }
+   ]
+  },
+  {
+   "grn_no": "GRN-26-5021",
+   "po_no": "PO-26-1021",
+   "received_date": "2026-10-21",
+   "lines": [
+    {
+     "po_line_no": 1,
+     "qty_received": "4"
+    }
+   ]
+  },
+  {
+   "grn_no": "GRN-26-5022",
+   "po_no": "PO-26-1022",
+   "received_date": "2026-10-21",
+   "lines": [
+    {
+     "po_line_no": 1,
+     "qty_received": "1"
+    }
+   ]
+  },
+  {
+   "grn_no": "GRN-26-5023",
+   "po_no": "PO-26-1023",
+   "received_date": "2026-10-24",
+   "lines": [
+    {
+     "po_line_no": 1,
+     "qty_received": "2"
+    }
+   ]
+  },
+  {
+   "grn_no": "GRN-26-5024",
+   "po_no": "PO-26-1024",
+   "received_date": "2026-10-23",
+   "lines": [
+    {
+     "po_line_no": 1,
+     "qty_received": "50"
+    }
+   ]
+  },
+  {
+   "grn_no": "GRN-26-5025",
+   "po_no": "PO-26-1025",
+   "received_date": "2026-10-25",
+   "lines": [
+    {
+     "po_line_no": 1,
+     "qty_received": "25"
+    }
+   ]
+  },
+  {
+   "grn_no": "GRN-26-5026",
+   "po_no": "PO-26-1026",
+   "received_date": "2026-10-27",
+   "lines": [
+    {
+     "po_line_no": 1,
+     "qty_received": "3"
+    },
+    {
+     "po_line_no": 2,
+     "qty_received": "6"
+    },
+    {
+     "po_line_no": 3,
+     "qty_received": "10"
+    }
+   ]
+  },
+  {
+   "grn_no": "GRN-26-5028",
+   "po_no": "PO-26-1028",
+   "received_date": "2026-10-29",
+   "lines": [
+    {
+     "po_line_no": 1,
+     "qty_received": "100"
+    }
+   ]
+  },
+  {
+   "grn_no": "GRN-26-5029",
+   "po_no": "PO-26-1029",
+   "received_date": "2026-10-28",
+   "lines": [
+    {
+     "po_line_no": 1,
+     "qty_received": "4"
+    },
+    {
+     "po_line_no": 2,
+     "qty_received": "40"
+    }
+   ]
+  },
+  {
+   "grn_no": "GRN-26-5031",
+   "po_no": "PO-26-1031",
+   "received_date": "2026-10-30",
+   "lines": [
+    {
+     "po_line_no": 1,
+     "qty_received": "25"
+    },
+    {
+     "po_line_no": 2,
+     "qty_received": "4"
+    }
+   ]
+  },
+  {
+   "grn_no": "GRN-26-5032",
+   "po_no": "PO-26-1032",
+   "received_date": "2026-10-31",
+   "lines": [
+    {
+     "po_line_no": 1,
+     "qty_received": "2"
+    },
+    {
+     "po_line_no": 2,
+     "qty_received": "4"
+    }
+   ]
+  },
+  {
+   "grn_no": "GRN-26-5033",
+   "po_no": "PO-26-1033",
+   "received_date": "2026-11-03",
+   "lines": [
+    {
+     "po_line_no": 1,
+     "qty_received": "500"
+    },
+    {
+     "po_line_no": 2,
+     "qty_received": "20"
+    }
+   ]
+  },
+  {
+   "grn_no": "GRN-26-5034",
+   "po_no": "PO-26-1034",
+   "received_date": "2026-11-04",
+   "lines": [
+    {
+     "po_line_no": 1,
+     "qty_received": "5"
+    },
+    {
+     "po_line_no": 2,
+     "qty_received": "200"
+    }
+   ]
+  },
+  {
+   "grn_no": "GRN-26-5035",
+   "po_no": "PO-26-1035",
+   "received_date": "2026-11-04",
+   "lines": [
+    {
+     "po_line_no": 1,
+     "qty_received": "20"
+    },
+    {
+     "po_line_no": 2,
+     "qty_received": "25"
+    },
+    {
+     "po_line_no": 3,
+     "qty_received": "40"
+    }
+   ]
+  },
+  {
+   "grn_no": "GRN-26-5036",
+   "po_no": "PO-26-1036",
+   "received_date": "2026-11-06",
+   "lines": [
+    {
+     "po_line_no": 1,
+     "qty_received": "20"
+    }
+   ]
+  },
+  {
+   "grn_no": "GRN-26-5037",
+   "po_no": "PO-26-1037",
+   "received_date": "2026-11-06",
+   "lines": [
+    {
+     "po_line_no": 1,
+     "qty_received": "200"
+    },
+    {
+     "po_line_no": 2,
+     "qty_received": "12"
+    }
+   ]
+  },
+  {
+   "grn_no": "GRN-26-5038",
+   "po_no": "PO-26-1038",
+   "received_date": "2026-11-07",
+   "lines": [
+    {
+     "po_line_no": 1,
+     "qty_received": "12"
+    }
+   ]
+  },
+  {
+   "grn_no": "GRN-26-5039",
+   "po_no": "PO-26-1039",
+   "received_date": "2026-11-09",
+   "lines": [
+    {
+     "po_line_no": 1,
+     "qty_received": "1"
+    },
+    {
+     "po_line_no": 2,
+     "qty_received": "2"
+    },
+    {
+     "po_line_no": 3,
+     "qty_received": "2"
+    }
+   ]
+  },
+  {
+   "grn_no": "GRN-26-5040",
+   "po_no": "PO-26-1040",
+   "received_date": "2026-11-09",
+   "lines": [
+    {
+     "po_line_no": 1,
+     "qty_received": "1"
+    },
+    {
+     "po_line_no": 2,
+     "qty_received": "5"
+    }
+   ]
+  },
+  {
+   "grn_no": "GRN-26-5041",
+   "po_no": "PO-26-1041",
+   "received_date": "2026-11-10",
+   "lines": [
+    {
+     "po_line_no": 1,
+     "qty_received": "12"
+    }
+   ]
+  },
+  {
+   "grn_no": "GRN-26-5042",
+   "po_no": "PO-26-1042",
+   "received_date": "2026-11-10",
+   "lines": [
+    {
+     "po_line_no": 1,
+     "qty_received": "2"
+    }
+   ]
+  },
+  {
+   "grn_no": "GRN-26-5043",
+   "po_no": "PO-26-1043",
+   "received_date": "2026-11-11",
+   "lines": [
+    {
+     "po_line_no": 1,
+     "qty_received": "10"
+    }
+   ]
+  },
+  {
+   "grn_no": "GRN-26-5044",
+   "po_no": "PO-26-1044",
+   "received_date": "2026-11-12",
+   "lines": [
+    {
+     "po_line_no": 1,
+     "qty_received": "1"
+    },
+    {
+     "po_line_no": 2,
+     "qty_received": "500"
+    }
+   ]
+  },
+  {
+   "grn_no": "GRN-26-5045",
+   "po_no": "PO-26-1045",
+   "received_date": "2026-11-14",
+   "lines": [
+    {
+     "po_line_no": 1,
+     "qty_received": "5"
+    },
+    {
+     "po_line_no": 2,
+     "qty_received": "50"
+    }
+   ]
+  },
+  {
+   "grn_no": "GRN-26-5046",
+   "po_no": "PO-26-1046",
+   "received_date": "2026-11-16",
+   "lines": [
+    {
+     "po_line_no": 1,
+     "qty_received": "50"
+    },
+    {
+     "po_line_no": 2,
+     "qty_received": "100"
+    }
+   ]
+  },
+  {
+   "grn_no": "GRN-26-5047",
+   "po_no": "PO-26-1047",
+   "received_date": "2026-11-15",
+   "lines": [
+    {
+     "po_line_no": 1,
+     "qty_received": "25"
+    }
+   ]
+  },
+  {
+   "grn_no": "GRN-26-5048",
+   "po_no": "PO-26-1048",
+   "received_date": "2026-11-16",
+   "lines": [
+    {
+     "po_line_no": 1,
+     "qty_received": "4"
+    }
+   ]
+  },
+  {
+   "grn_no": "GRN-26-5049",
+   "po_no": "PO-26-1049",
+   "received_date": "2026-11-18",
+   "lines": [
+    {
+     "po_line_no": 1,
+     "qty_received": "2"
+    },
+    {
+     "po_line_no": 2,
+     "qty_received": "200"
+    },
+    {
+     "po_line_no": 3,
+     "qty_received": "2"
+    }
+   ]
+  }
+ ]
+}
