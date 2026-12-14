@@ -19,7 +19,7 @@ from durableq import ratelimit
 from durableq.db import make_pool
 from psycopg_pool import ConnectionPool
 
-from app import costguard, pipeline
+from app import costguard, pdftext, pipeline
 from app.costguard import Budget, BudgetExceeded
 from app.extraction import ExtractionError
 
@@ -102,8 +102,15 @@ def process_invoice(job: dict, _pool) -> dict:
             log.info("invoice %s: %s", invoice_id, e)
             _fail(conn, invoice_id, audit, "The document could not be read as an invoice.")
             raise q.Permanent(str(e)) from e  # a bad document won't get better: DLQ
+        except pdftext.ParseTimeout as e:  # a busy instance, not a bad document: retry
+            if last:
+                _fail(conn, invoice_id, audit, "The document took too long to read.")
+                raise q.Permanent(str(e)) from e
+            raise q.Retry(str(e)) from e
         except anthropic.APIStatusError as e:
-            if "credit balance" in str(e.message).lower():  # the account itself ran dry
+            # The account itself ran dry. The API reports it as a 400 whose message says the
+            # credit balance is too low; there is no dedicated error type to match instead.
+            if "credit balance" in str(e.message).lower():
                 _pause(conn, invoice_id, audit, "API credit exhausted")
                 return {"paused": "API credit exhausted"}
             transient = isinstance(e, anthropic.RateLimitError) or e.status_code in (
@@ -158,6 +165,12 @@ def sweep(ctx) -> dict:
                    error = 'Processing stopped unexpectedly; it can be uploaded again.'
             FROM jobs j WHERE j.id = i.job_id AND i.status IN ('queued', 'processing')
               AND j.status IN ('failed', 'dead') RETURNING i.id""").fetchall()
+        # Reservations left by a process killed mid-call were never billed: with nothing
+        # running, today's reservation can only be such leftovers.
+        conn.execute("""UPDATE daily_spend SET reserved = 0
+                        WHERE day = (now() AT TIME ZONE 'utc')::date AND reserved > 0
+                          AND NOT EXISTS (SELECT 1 FROM jobs WHERE status = 'running'
+                                          AND kind = 'process_invoice')""")
         resumed = 0
         if costguard.live_enabled() and costguard.spent_today(conn) < costguard.DAILY_CAP_USD:
             bucket = datetime.now(UTC).strftime("%Y%m%d%H%M")

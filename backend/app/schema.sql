@@ -50,10 +50,10 @@ CREATE TABLE IF NOT EXISTS buyer_gstins (
 );
 
 -- One row per invoice document. Lifecycle:
---   queued -> processing -> approved | in_review | rejected     (decided by rules + policy)
---   queued -> processing -> failed                              (bad document: see the job's DLQ entry)
---   queued -> paused                                            (cost guard: daily budget used up)
--- in_review -> approved | rejected                              (a person decides: reviews table)
+--   queued -> processing -> approved | in_review   (system: auto-approve only when certain)
+--   queued -> processing -> failed                  (bad document: see the job's DLQ entry)
+--   queued | processing -> paused -> queued         (cost guard; the maintenance sweep resumes)
+--   in_review -> approved | rejected                (a person decides: reviews table)
 CREATE TABLE IF NOT EXISTS invoices (
     id           text PRIMARY KEY,               -- INV-001 for samples, U-<sha prefix> for uploads
     sha256       text NOT NULL UNIQUE,           -- same file = same invoice (and same job)
@@ -83,6 +83,8 @@ CREATE TABLE IF NOT EXISTS invoices (
 CREATE INDEX IF NOT EXISTS invoices_vendor_no_idx
     ON invoices (vendor_gstin, regexp_replace(upper(invoice_no), '[^A-Z0-9]', '', 'g'));
 CREATE INDEX IF NOT EXISTS invoices_status_idx ON invoices (status, created_at DESC);
+-- Quantity netting (AP-3.6) looks up earlier invoices by the PO they quote.
+CREATE INDEX IF NOT EXISTS invoices_po_idx ON invoices ((extraction->'invoice'->>'po_no'));
 
 -- The human approval queue (AP-1.3, AP-4.4). A business table, not the DLQ: an invoice here
 -- was processed fine and needs a person's decision; a DLQ job is a processing failure.

@@ -40,6 +40,8 @@ Base URL: `http://localhost:8001` locally, the Render URL in production. JSON ev
      "grand_total": "..."},
    "confidence": {"vendor_gstin": "high", "buyer_gstin": "high", "invoice_no": "high",
      "invoice_date": "medium", "po_no": "high", "line_items": "high", "totals": "low"},
+   "ungrounded": [],
+   "signals": {"screen": false, "hidden_text": false, "model": false},
    "instructions_detected": false, "instructions_text": null},
  "findings": [{"code": "PRICE_MISMATCH", "severity": "error", "field": "lines[0].rate",
    "expected": "6.62", "actual": "8.62", "clause": "AP-3.3"}],
@@ -51,7 +53,7 @@ Base URL: `http://localhost:8001` locally, the Render URL in production. JSON ev
    "status": "pending", "reviewer": null, "note": null, "decided_at": null},
  "job": {"id": "6f1c...", "status": "succeeded", "attempts": 1}}
 ```
-`extraction`, `findings`, `agent`, `review` and `job` may be `null` (not processed yet, failed, or no review needed). `confidence` values are `high | medium | low`. The UI highlights `low` and `medium` fields. `findings[].field` refers to the invoice field (`vendor_gstin`, `lines[0].rate`, `grand_total`, ...), so the UI can mark the failing field. `findings[].clause` and `agent.cited_clauses[].id` are policy clause ids; the UI makes them clickable.
+`extraction`, `findings`, `agent`, `review` and `job` may be `null` (not processed yet, failed, or no review needed). `confidence` values are `high | medium | low`. `ungrounded` lists confidence keys whose extracted value doesn't appear in the document's text (forced to `low`; the UI shows "not found in the document"). `signals` says which layer flagged instructions in the document: the deterministic screen, hidden (white or tiny) text, or the model. The UI highlights `low` and `medium` fields. `findings[].field` refers to the invoice field (`vendor_gstin`, `lines[0].rate`, `grand_total`, ...), so the UI can mark the failing field. `findings[].clause` and `agent.cited_clauses[].id` are policy clause ids; the UI makes them clickable.
 
 `GET /api/invoices/{id}/pdf` → `application/pdf` (the original document, for the preview pane).
 
@@ -66,7 +68,7 @@ Base URL: `http://localhost:8001` locally, the Render URL in production. JSON ev
 ```json
 {"id": "U-Xq3fZ0aB9cLk2mPq", "status": "queued", "duplicate": false}
 ```
-`duplicate: true` means the same file was uploaded before: the existing invoice is returned and nothing is charged again. Errors: `413` file too large or too many pages, `415` not a PDF, `429` per-IP limit (5/minute, 20/day; header `Retry-After`), `503` live processing unavailable (daily budget used up, no API key, or too many uploads queued), with `{"detail": "...", "demo_mode": true}`. The UI polls `GET /api/invoices/{id}` until `status` is no longer `queued`/`processing`.
+`duplicate: true` means this is one of the demo's sample files: the existing sample is returned and nothing is charged again. Re-uploading a file someone else already uploaded returns `409` without its id (the id is that uploader's private link). Errors: `413` file too large or too many pages, `415` not a PDF, `429` per-IP limit (5/minute, 20/day; header `Retry-After`), `503` live processing unavailable (daily budget used up, no API key, or too many uploads queued), with `{"detail": "...", "demo_mode": true}`. The UI polls `GET /api/invoices/{id}` until `status` is no longer `queued`/`processing`.
 
 ## Human review queue
 
@@ -101,12 +103,16 @@ Decisions on **uploaded** invoices need the approver token: `Authorization: Bear
    "p50_latency_s": 2.1, "p95_latency_s": 3.4,
    "per_type": [{"type": "PRICE_MISMATCH", "precision": 1.0, "recall": 1.0, "support": 2}]}]}
 ```
+Each run also has `scope` (`all` or `subset`: subset rows score a run on the same seeded subset as the Sonnet run, and are compared only with each other), `partial`, `completed`, `dag_status`, `failures`, `no_answer`, `false_approvals`, `clean_auto_approved` (`{approved, of}`), and `injection` (`{n, held, caught_by_layer: {screen, hidden_text, model} | null, screen_false_alarms}`). Reference rows (`system: "reference"`, "always hold") give the floor for decision agreement. The top level has `commit`, `dirty`, `spend_usd` and `subset` (`{seed, ids}`).
+
 Before any eval has run, this returns `{"runs": []}`; the UI shows "no eval results yet". It must never show made-up numbers.
 
 ## Ops (processing failures)
 
 `GET /api/ops/failed` → jobs that failed for good (DurableQ `failed`/`dead`), newest first. For uploads, `invoice_id` and `last_error` are `null` (the id is an access key, and errors can quote document content).
 ```json
-[{"job_id": "...", "invoice_id": "U-12ab34cd", "status": "failed", "attempts": 1,
-  "last_error": "unreadable PDF: ...", "finished_at": "..."}]
+[{"job_id": "...", "invoice_id": "INV-007", "status": "failed", "attempts": 1,
+  "last_error": "unreadable PDF: ...", "finished_at": "..."},
+ {"job_id": "...", "invoice_id": null, "status": "dead", "attempts": 4,
+  "last_error": null, "finished_at": "..."}]
 ```

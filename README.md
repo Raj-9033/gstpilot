@@ -6,9 +6,9 @@
 - **An agent explains** every finding with cited policy clauses.
 - **Anything uncertain goes to a human approver.**
 
-A published eval compares it against a single-prompt baseline.
+An eval compares it against a single-prompt baseline (results pending the live run).
 
-**Live demo:** _deploying_ · **Eval:** [`eval/RESULTS.md`](eval/RESULTS.md) · **Design:** [`docs/DESIGN.md`](docs/DESIGN.md) · **Customer brief:** [`docs/CUSTOMER_BRIEF.md`](docs/CUSTOMER_BRIEF.md)
+**Live demo:** _deploying_ · **Eval:** `eval/RESULTS.md` (after the live run) · **Design:** [`docs/DESIGN.md`](docs/DESIGN.md) · **Customer brief:** [`docs/CUSTOMER_BRIEF.md`](docs/CUSTOMER_BRIEF.md)
 
 ## Eval results
 
@@ -34,7 +34,7 @@ flowchart LR
   - retries on 429/529 and a dead-letter view for bad documents;
   - a per-provider token budget;
   - the eval runs as DAGs.
-- **It never pays twice:** every model call is cached by a hash of the request, and costs are logged per call.
+- **A paid response is never paid for again:** every model call is cached by a hash of the request, under a per-request lock, and costs are logged per call. A crash *during* a call can re-pay that one call; the budget reservation bounds it.
 - **Two-layer cost guard:** per-IP limits before enqueue, then reserve-then-settle against daily and lifetime dollar caps around every call. When money runs out, it pauses and keeps serving the demo.
 - **One Postgres for everything:** the business tables, the queue, the response cache, the audit log, and pgvector + full-text policy search.
 
@@ -60,8 +60,8 @@ cd frontend && npm install && npm run dev   # UI on :3000
 Without an API key, the 50 samples are served from cached model results (once the eval has produced them) and live upload is off. To run live: put `ANTHROPIC_API_KEY=...` in `.env`. The daily cap defaults to $0.05.
 
 ```bash
-uv sync && uv run pytest          # 106 tests, real Postgres, a scripted model, $0
-uv run --env-file .env python eval/run.py --dry-run    # what an eval run would cost
+uv sync && uv run pytest          # real Postgres, a scripted model, $0
+uv run --env-file .env python eval/run.py --dry-run    # what would run and what is cached
 ```
 
 ## Security
@@ -72,8 +72,8 @@ uv run --env-file .env python eval/run.py --dry-run    # what an eval run would 
   - hidden (white or tiny) text is stripped and flags the invoice;
   - extracted values must appear in the document (grounding);
   - code makes the decision.
-- **Approvals:** the demo's sample invoices can be decided by anyone. Uploaded invoices need the approver token and are private to their unguessable id.
-- **Untrusted PDFs:** parsed in a sandboxed child process with CPU, memory and time limits (a decompression bomb can't take the service down); 2 MB / 3 pages maximum.
+- **Approvals:** the demo's sample invoices can be decided by anyone. Uploaded invoices need the approver token and are private to their unguessable id on the public API (the authenticated MCP server, for AP staff, can see them).
+- **Untrusted PDFs:** parsed one at a time in a child process with CPU, memory and time limits, and only after the rate limits admit the upload (a decompression bomb can't take the service down); request bodies over 2 MB are refused before they're read.
 - **Abuse:**
   - per-IP limits, taken from the right-most `X-Forwarded-For` entry;
   - global caps on queued and daily uploads;

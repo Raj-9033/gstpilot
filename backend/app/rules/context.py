@@ -8,6 +8,17 @@ from app.models import Invoice
 from app.rules.engine import Context, PoLine
 
 
+def po_record(conn: psycopg.Connection, po_no: str) -> dict | None:
+    """A purchase order with its lines, as our records hold it (for the agent and baseline)."""
+    po = conn.execute("SELECT po_no, vendor_gstin, po_date FROM purchase_orders"
+                      " WHERE po_no = %s", (po_no,)).fetchone()
+    if not po:
+        return None
+    lines = conn.execute("SELECT line_no, item, hsn, unit, qty, rate, gst_rate FROM po_lines"
+                         " WHERE po_no = %s ORDER BY line_no", (po_no,)).fetchall()
+    return {**po, "lines": lines}
+
+
 def load_context(conn: psycopg.Connection, inv: Invoice, invoice_id: str) -> Context:
     buyers = {r["gstin"] for r in conn.execute("SELECT gstin FROM buyer_gstins")}
     known = conn.execute("SELECT 1 FROM vendors WHERE gstin = %s AND active",
@@ -28,17 +39,24 @@ def load_context(conn: psycopg.Connection, inv: Invoice, invoice_id: str) -> Con
             GROUP BY l.line_no, l.hsn, l.qty, l.rate, l.gst_rate
             ORDER BY l.line_no""", (inv.po_no,)).fetchall()
         ctx.po_lines = [PoLine(**r) for r in rows]
-        # AP-3.6: what earlier invoices against this PO already billed, per HSN. The caller
-        # holds an advisory lock on the PO, so concurrent invoices see each other.
+        # AP-3.6: what earlier invoices against this PO already billed, per HSN. Only the
+        # PO's own vendor counts (a stranger quoting our PO number can't use up its
+        # quantity), and not invoices that failed, were rejected or are duplicates. The
+        # caller holds an advisory lock on the PO, so concurrent invoices see each other.
+        # ponytail: netted per HSN, not per PO line; a PO with one HSN on two lines would
+        # need the matched po_line_no stored with each invoice line.
         earlier = conn.execute("""
             SELECT ln->>'hsn' AS hsn, sum((ln->>'qty')::numeric) AS qty
             FROM invoices i, jsonb_array_elements(i.extraction->'invoice'->'lines') ln
-            WHERE i.extraction->'invoice'->>'po_no' = %s AND i.id <> %s
-              AND i.status NOT IN ('failed', 'rejected', 'paused')
+            WHERE i.extraction->'invoice'->>'po_no' = %(po)s AND i.id <> %(id)s
+              AND i.vendor_gstin = %(vendor)s
+              AND i.status NOT IN ('failed', 'rejected')
+              AND coalesce(i.decision, '') <> 'reject'
               AND NOT coalesce(i.findings @> '[{"code": "DUPLICATE_INVOICE"}]', false)
               AND i.identified_at <
-                  coalesce((SELECT identified_at FROM invoices WHERE id = %s), 'infinity')
-            GROUP BY 1""", (inv.po_no, invoice_id, invoice_id)).fetchall()
+                  coalesce((SELECT identified_at FROM invoices WHERE id = %(id)s), 'infinity')
+            GROUP BY 1""", {"po": inv.po_no, "id": invoice_id,
+                             "vendor": ctx.po_vendor_gstin}).fetchall()
         before = {r["hsn"]: r["qty"] for r in earlier}
         for p in ctx.po_lines:
             p.invoiced_before = before.get(p.hsn, Decimal(0))
@@ -52,7 +70,9 @@ def load_context(conn: psycopg.Connection, inv: Invoice, invoice_id: str) -> Con
         WHERE vendor_gstin = %s AND id <> %s
           AND regexp_replace(upper(invoice_no), '[^A-Z0-9]', '', 'g') =
               regexp_replace(upper(%s), '[^A-Z0-9]', '', 'g')
-          AND status NOT IN ('failed', 'paused') AND identified_at <
+          -- A paused original still counts: it resumes later, and must not be paid
+          -- alongside its copy.
+          AND status <> 'failed' AND identified_at <
               coalesce((SELECT identified_at FROM invoices WHERE id = %s), 'infinity')
         ORDER BY identified_at LIMIT 1""",
         (inv.vendor_gstin, invoice_id, inv.invoice_no, invoice_id)).fetchone()

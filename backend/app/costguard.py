@@ -22,7 +22,7 @@ import psycopg
 from durableq import ratelimit
 
 DAILY_CAP_USD = Decimal(os.environ.get("DAILY_CAP_USD", "0.05"))  # public demo default
-TOTAL_CAP_USD = Decimal(os.environ.get("TOTAL_CAP_USD", "2.00"))  # lifetime, all callers
+TOTAL_CAP_USD = Decimal(os.environ.get("TOTAL_CAP_USD", "1.00"))  # lifetime, all callers
 PER_IP_PER_MINUTE = 5
 PER_IP_PER_DAY = 20
 # Global limits, whatever the IP says: bound the queue and the stored PDFs (bytea on a

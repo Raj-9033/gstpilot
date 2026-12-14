@@ -8,6 +8,7 @@ schema, limits), so a prompt change is a new key and re-running an eval never pa
 
 import hashlib
 import json
+import os
 import time
 from dataclasses import dataclass
 from decimal import Decimal
@@ -35,7 +36,10 @@ _client: anthropic.Anthropic | None = None
 def client() -> anthropic.Anthropic:
     global _client
     if _client is None:
-        _client = anthropic.Anthropic(max_retries=0)  # retries are DurableQ's job (Retry/backoff)
+        # Production: no SDK retries (DurableQ retries jobs with backoff). The eval runs long
+        # serial loops and sets LLM_MAX_RETRIES so one 529 doesn't abort a whole task.
+        _client = anthropic.Anthropic(max_retries=int(os.environ.get("LLM_MAX_RETRIES", 0)),
+                                      timeout=60)
     return _client
 
 

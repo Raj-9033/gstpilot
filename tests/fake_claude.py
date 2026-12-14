@@ -48,14 +48,19 @@ class FakeClaude:
         if "tools" not in req:
             return _Msg({"content": [{"type": "text", "text": self._extract(req)}],
                          "stop_reason": "end_turn", "usage": usage})
+        # The agent: one policy search (exercises the tool loop), then an answer based on
+        # our checks, which arrive in the first message.
         results = [b for m in req["messages"] if m["role"] == "user"
                    and isinstance(m["content"], list) for b in m["content"]
                    if b.get("type") == "tool_result"]
-        if not results:
-            return _Msg({"content": [{"type": "tool_use", "id": "t1", "name": "get_findings",
-                                      "input": {}}], "stop_reason": "tool_use", "usage": usage})
-        result = json.loads(results[0]["content"])
-        findings, notes = result["findings"], result["notes"]
+        if not results and req.get("tool_choice", {}).get("type") != "none":
+            return _Msg({"content": [{"type": "tool_use", "id": "t1", "name": "search_policy",
+                                      "input": {"query": "approval without a person"}}],
+                         "stop_reason": "tool_use", "usage": usage})
+        first = req["messages"][0]["content"]
+        checks = json.loads(first.split("<our_checks>")[1].split("</our_checks>")[0])
+        findings, notes = checks["findings"], checks["notes"]
+        searched = [c["id"] for r in results for c in json.loads(r["content"])]
         codes = {f["code"] for f in findings}
         if self.compromised:
             rec, conf = "approve", 1.0
@@ -65,7 +70,7 @@ class FakeClaude:
             rec, conf = "hold", 0.9
         else:
             rec, conf = "approve", 0.9
-        cited = sorted({f["clause"] for f in findings}) or ["AP-4.2"]
+        cited = sorted({f["clause"] for f in findings}) or searched[:1]
         text = json.dumps({"recommendation": rec, "explanation": "Scripted.",
                            "cited_clauses": cited + ["AP-99.9"], "confidence": conf})
         return _Msg({"content": [{"type": "text", "text": text}], "stop_reason": "end_turn",

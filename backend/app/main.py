@@ -6,6 +6,7 @@ enqueue the samples, and, with EMBEDDED_WORKER_CONCURRENCY=N, run DurableQ's wor
 this process (single free instance).
 """
 
+import hashlib
 import hmac
 import json
 import logging
@@ -22,8 +23,8 @@ from fastapi.responses import JSONResponse, Response
 from psycopg import Connection
 from pydantic import BaseModel, Field
 
-from app import costguard, jobs, pdftext, retrieval
-from app.db import ROOT, init_db, load_llm_cache, seed
+from app import costguard, jobs, pdftext, pipeline, retrieval
+from app.db import LLM_CACHE, ROOT, init_db, load_llm_cache, seed
 
 MAX_BYTES = 2 * 1024 * 1024
 # Behind exactly one proxy we trust (Render), the client is the right-most X-Forwarded-For
@@ -45,10 +46,14 @@ async def lifespan(app: FastAPI):
         init_db(conn)
         seed(conn)
         retrieval.index_policy(conn)
-        load_llm_cache(conn)
-        n = seed_samples(conn)
-        if n:
-            log.info("enqueued %d sample invoices", n)
+        # The samples are a demo of *cached* results. Without the cache file they would be
+        # processed live at boot and spend the public daily budget, so they wait for it.
+        if load_llm_cache(conn):
+            n = seed_samples(conn)
+            if n:
+                log.info("enqueued %d sample invoices", n)
+        else:
+            log.warning("no %s: sample invoices not enqueued (run eval/run.py)", LLM_CACHE.name)
     stop = None
     concurrency = int(os.environ.get("EMBEDDED_WORKER_CONCURRENCY", 0))
     if concurrency > 0:
@@ -75,8 +80,19 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=[o for o in os.environ.get("CORS_ORIGINS", "http://localhost:3000").split(",")
                    if o],
-    allow_methods=["GET", "POST"], allow_headers=["Content-Type"],
+    allow_methods=["GET", "POST"], allow_headers=["Content-Type", "Authorization"],
     expose_headers=["Retry-After"])  # the UI shows when to retry after a 429
+
+
+@app.middleware("http")
+async def limit_body(request: Request, call_next):
+    """Refuse oversized bodies before they are read: UploadFile would otherwise spool a
+    multi-GB request to disk before the 2 MB check."""
+    length = request.headers.get("content-length")
+    if request.method == "POST" and (not length or not length.isdigit()
+                                     or int(length) > MAX_BYTES + 64 * 1024):
+        return JSONResponse({"detail": "Request body too large or without a length."}, 413)
+    return await call_next(request)
 
 
 def db(request: Request):
@@ -191,29 +207,38 @@ def get_audit(invoice_id: str, conn: DB) -> list[dict]:
 @app.post("/api/invoices", status_code=202)
 def upload(file: UploadFile, request: Request, conn: DB):
     # A plain def: FastAPI runs it in a thread, so parsing never blocks the event loop.
+    # Cheapest checks first; parsing (a child process) only for admitted uploads.
     pdf = file.file.read(MAX_BYTES + 1)
     if len(pdf) > MAX_BYTES:
         raise HTTPException(413, f"File is larger than {MAX_BYTES // (1024 * 1024)} MB.")
     if not pdf.startswith(b"%PDF"):
         raise HTTPException(415, "Only PDF files are accepted.")
-    try:
-        pages = pdftext.parse(pdf)["pages"]  # sandboxed: a crafted PDF can't hurt the API
-    except pdftext.UnreadablePDF as e:
-        raise HTTPException(415, "The file is not a readable PDF.") from e
-    if pages > MAX_PAGES:
-        raise HTTPException(413, f"Invoices are limited to {MAX_PAGES} pages.")
 
-    existing = conn.execute("SELECT id, status FROM invoices WHERE sha256 ="
-                            " encode(sha256(%s), 'hex')", (pdf,)).fetchone()
+    existing = conn.execute("SELECT id, status, source FROM invoices WHERE sha256 = %s",
+                            (hashlib.sha256(pdf).hexdigest(),)).fetchone()
     if existing:  # same file again: no new work, no new charge, no rate-limit token spent
+        if existing["source"] == "upload":
+            # Its id is the first uploader's access key: don't hand it to someone else.
+            raise HTTPException(409, "This exact file was already uploaded. Open it with the "
+                                     "link you got then.")
         return {"id": existing["id"], "status": existing["status"], "duplicate": True}
 
-    ok, retry_after, reason = costguard.admit_upload(conn, client_ip(request))
+    ip = client_ip(request)
+    log.info("upload from %s (x-forwarded-for: %s)", ip, request.headers.get("x-forwarded-for"))
+    ok, retry_after, reason = costguard.admit_upload(conn, ip)
     if not ok:
         if retry_after:
             return JSONResponse({"detail": reason}, status_code=429,
                                 headers={"Retry-After": str(int(retry_after) + 1)})
         return JSONResponse({"detail": reason, "demo_mode": True}, status_code=503)
+    try:
+        pages = pdftext.parse(pdf)["pages"]  # sandboxed: a crafted PDF can't hurt the API
+    except pdftext.UnreadablePDF as e:
+        raise HTTPException(415, "The file is not a readable PDF.") from e
+    except pdftext.ParseTimeout as e:
+        raise HTTPException(413, "The PDF is too complex to process.") from e
+    if pages > MAX_PAGES:
+        raise HTTPException(413, f"Invoices are limited to {MAX_PAGES} pages.")
     name = Path(file.filename or "upload.pdf").name[:120]
     invoice_id, created = jobs.submit(conn, pdf, filename=name, source="upload")
     return {"id": invoice_id, "status": "queued", "duplicate": not created}
@@ -249,31 +274,13 @@ def decide_review(invoice_id: str, body: Decision, conn: DB,
     src = conn.execute("SELECT source FROM invoices WHERE id = %s", (invoice_id,)).fetchone()
     if src and src["source"] == "upload":
         token = authorization.removeprefix("Bearer ").strip()
-        if not REVIEW_TOKEN or not hmac.compare_digest(token, REVIEW_TOKEN):
+        if not REVIEW_TOKEN or not hmac.compare_digest(token.encode(), REVIEW_TOKEN.encode()):
             raise HTTPException(401, "Decisions on uploaded invoices need the approver token.")
-    new_status = "approved" if body.decision == "approve" else "rejected"
-    with conn.transaction():
-        review = conn.execute("""
-            UPDATE reviews SET status = %s, reviewer = %s, note = %s, decided_at = now()
-            WHERE invoice_id = %s AND status = 'pending'
-            RETURNING reason, recommended, status, reviewer, note, decided_at""",
-                              (new_status, body.reviewer, body.note, invoice_id)).fetchone()
-        if review is None:
-            exists = conn.execute("SELECT 1 FROM reviews WHERE invoice_id = %s",
-                                  (invoice_id,)).fetchone()
-            raise HTTPException(409 if exists else 404,
-                                "Already decided." if exists else "No review for this invoice.")
-        conn.execute("UPDATE invoices SET status = %s WHERE id = %s", (new_status, invoice_id))
-        # An override goes against a firm recommendation; deciding a "hold" is the job.
-        override = review["recommended"] in ("approve", "reject") and \
-            body.decision != review["recommended"]
-        conn.execute("INSERT INTO audit_log (invoice_id, actor, event, detail) VALUES"
-                     " (%s, %s, 'human_decision', %s::jsonb)",
-                     (invoice_id, f"user:{body.reviewer}",
-                      json.dumps({"decision": body.decision, "note": body.note,
-                                  "recommended": review["recommended"],
-                                  "override": override})))
-    return review
+    try:
+        return pipeline.decide_review(conn, invoice_id, body.decision, body.reviewer, body.note)
+    except pipeline.NoPendingReview as e:
+        message = "Already decided." if e.exists else "No review for this invoice."
+        raise HTTPException(409 if e.exists else 404, message) from e
 
 
 # ---------------------------------------------------------------- policy, evals, ops

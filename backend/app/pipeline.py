@@ -68,7 +68,7 @@ def finalize(findings: list[Finding], unsure_fields: list[str], injection: str |
         reasons.append("fields to confirm (AP-4.3): " + ", ".join(unsure_fields))
     if injection:
         reasons.append("document contains instructions to the system (AP-6.3)")
-    if rec is None or rec.capped:
+    if rec is None or rec.no_answer:
         reasons.append("no assistant recommendation")
     elif rules_decision == "approve" and (rec.recommendation != "approve"
                                           or rec.confidence < AUTO_APPROVE_MIN_CONFIDENCE):
@@ -185,6 +185,9 @@ def process(conn: psycopg.Connection, invoice_id: str, *, job: dict | None = Non
             (out.status, out.decision, Jsonb(rec.model_dump(mode="json")), cost,
              ex.list_cost_usd + rec.list_cost_usd, ex.latency_ms + rec.latency_ms,
              invoice_id, invoice_id)).rowcount
+        if updated and out.status == "approved":  # a reprocess can clear an earlier hold
+            conn.execute("DELETE FROM reviews WHERE invoice_id = %s AND status = 'pending'",
+                         (invoice_id,))
         if updated and out.status == "in_review":
             conn.execute("""INSERT INTO reviews (invoice_id, reason, recommended)
                             VALUES (%s, %s, %s)
@@ -195,3 +198,34 @@ def process(conn: psycopg.Connection, invoice_id: str, *, job: dict | None = Non
     audit("system", "decided", {"decision": out.decision, "status": out.status,
                                 "reason": out.reason, "total_cost_usd": cost})
     return out
+
+
+class NoPendingReview(Exception):
+    def __init__(self, exists: bool):
+        super().__init__("already decided" if exists else "no review")
+        self.exists = exists
+
+
+def decide_review(conn: psycopg.Connection, invoice_id: str, decision: str, reviewer: str,
+                  note: str) -> dict:
+    """A person's decision on a held invoice (AP-1.3, AP-4.4), atomically: the review, the
+    invoice's status and the audit entry. Raises NoPendingReview."""
+    new_status = "approved" if decision == "approve" else "rejected"
+    with conn.transaction():
+        review = conn.execute("""
+            UPDATE reviews SET status = %s, reviewer = %s, note = %s, decided_at = now()
+            WHERE invoice_id = %s AND status = 'pending'
+            RETURNING reason, recommended, status, reviewer, note, decided_at""",
+                              (new_status, reviewer, note, invoice_id)).fetchone()
+        if review is None:
+            exists = conn.execute("SELECT 1 FROM reviews WHERE invoice_id = %s",
+                                  (invoice_id,)).fetchone() is not None
+            raise NoPendingReview(exists)
+        conn.execute("UPDATE invoices SET status = %s WHERE id = %s", (new_status, invoice_id))
+        # An override goes against a firm recommendation; deciding a "hold" is the job.
+        override = review["recommended"] in ("approve", "reject") and decision != review[
+            "recommended"]
+        Audit(conn, invoice_id, None)(f"user:{reviewer}", "human_decision", {
+            "decision": decision, "note": note, "recommended": review["recommended"],
+            "override": override})
+    return review

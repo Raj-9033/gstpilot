@@ -26,6 +26,8 @@ CACHE_COLUMNS = ("cache_key", "purpose", "invoice_id", "model", "prompt_version"
 def init_db(conn: psycopg.Connection) -> None:
     migrate_durableq(conn)
     with conn.transaction():
+        # Instances booting together would race on CREATE ... IF NOT EXISTS: one at a time.
+        conn.execute("SELECT pg_advisory_xact_lock(hashtext('gstpilot.schema'))")
         conn.execute(files("app").joinpath("schema.sql").read_text())
 
 
