@@ -147,7 +147,8 @@ def rec(r="approve", c=0.95, capped=False):
 
     return AgentResult(recommendation=r, explanation="", cited_clauses=[],
                        dropped_citations=[], confidence=c, steps=2, tool_calls=[],
-                       cost_usd=Decimal(0), latency_ms=0, capped=capped)
+                       cost_usd=Decimal(0), list_cost_usd=Decimal(0), latency_ms=0,
+                       capped=capped)
 
 
 F = Finding(code="PRICE_MISMATCH", severity="error", field="x", clause="AP-3.3")

@@ -41,26 +41,36 @@ def pool() -> ConnectionPool:
     return _pool
 
 
-def submit(conn: psycopg.Connection, pdf: bytes, *, filename: str, source: str,
-           invoice_id: str | None = None) -> tuple[str, bool]:
-    """Store a PDF and enqueue its processing. Returns (invoice_id, created)."""
+def store(conn: psycopg.Connection, pdf: bytes, *, filename: str, source: str,
+          invoice_id: str | None = None) -> tuple[str, str, bool]:
+    """Insert the invoice row (idempotent on content). Returns (invoice_id, sha256, created).
+    Call inside a transaction together with whatever starts its processing."""
     sha = hashlib.sha256(pdf).hexdigest()
     invoice_id = invoice_id or f"U-{sha[:8]}"
+    row = conn.execute("INSERT INTO invoices (id, sha256, source, filename, pdf)"
+                       " VALUES (%s, %s, %s, %s, %s) ON CONFLICT (sha256) DO NOTHING"
+                       " RETURNING id", (invoice_id, sha, source, filename, pdf)).fetchone()
+    if row is None:
+        existing = conn.execute("SELECT id FROM invoices WHERE sha256 = %s", (sha,)).fetchone()
+        return existing["id"], sha, False
+    pipeline.Audit(conn, invoice_id, None)("system", "uploaded",
+                                           {"filename": filename, "sha256": sha})
+    return invoice_id, sha, True
+
+
+def submit(conn: psycopg.Connection, pdf: bytes, *, filename: str, source: str,
+           invoice_id: str | None = None) -> tuple[str, bool]:
+    """Store a PDF and enqueue its processing, atomically. Returns (invoice_id, created)."""
     with conn.transaction():
-        row = conn.execute("INSERT INTO invoices (id, sha256, source, filename, pdf)"
-                           " VALUES (%s, %s, %s, %s, %s) ON CONFLICT (sha256) DO NOTHING"
-                           " RETURNING id", (invoice_id, sha, source, filename, pdf)).fetchone()
-        if row is None:
-            existing = conn.execute("SELECT id FROM invoices WHERE sha256 = %s",
-                                    (sha,)).fetchone()
-            return existing["id"], False
+        invoice_id, sha, created = store(conn, pdf, filename=filename, source=source,
+                                         invoice_id=invoice_id)
+        if not created:
+            return invoice_id, False
         job, _ = q.enqueue(conn, "process_invoice",
                            {"invoice_id": invoice_id, "provider": "anthropic",
                             "cost": EST_TOKENS_PER_INVOICE},
                            idempotency_key=f"invoice:{sha}", max_attempts=MAX_ATTEMPTS)
         conn.execute("UPDATE invoices SET job_id = %s WHERE id = %s", (job["id"], invoice_id))
-        pipeline.Audit(conn, invoice_id, None)("system", "uploaded",
-                                               {"filename": filename, "sha256": sha})
     return invoice_id, True
 
 

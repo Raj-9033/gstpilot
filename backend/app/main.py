@@ -72,7 +72,8 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=[o for o in os.environ.get("CORS_ORIGINS", "http://localhost:3000").split(",")
                    if o],
-    allow_methods=["GET", "POST"], allow_headers=["Content-Type"])
+    allow_methods=["GET", "POST"], allow_headers=["Content-Type"],
+    expose_headers=["Retry-After"])  # the UI shows when to retry after a 429
 
 
 def db(request: Request):

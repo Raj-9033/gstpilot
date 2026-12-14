@@ -141,15 +141,16 @@ def process(conn: psycopg.Connection, invoice_id: str, *, job: dict | None = Non
     cost = ex.cost_usd + rec.cost_usd
     conn.execute("""
         UPDATE invoices SET status = %s, decision = %s, extraction = %s, findings = %s,
-               agent = %s, error = NULL, cost_usd = cost_usd + %s, latency_ms = %s,
-               processed_at = now()
+               agent = %s, error = NULL, cost_usd = cost_usd + %s, model_cost_usd = %s,
+               latency_ms = %s, processed_at = now()
         WHERE id = %s""",
         (out.status, out.decision,
          Jsonb({"invoice": inv.model_dump(mode="json"), "confidence": ex.confidence.model_dump(),
                 "instructions_detected": ex.instructions_detected or bool(injection),
                 "instructions_text": injection}),
          Jsonb([f.model_dump() for f in findings]),
-         Jsonb(rec.model_dump(mode="json")), cost, ex.latency_ms + rec.latency_ms, invoice_id))
+         Jsonb(rec.model_dump(mode="json")), cost, ex.list_cost_usd + rec.list_cost_usd,
+         ex.latency_ms + rec.latency_ms, invoice_id))
     if out.status == "in_review":
         conn.execute("""INSERT INTO reviews (invoice_id, reason, recommended) VALUES (%s, %s, %s)
                         ON CONFLICT (invoice_id) DO UPDATE SET reason = excluded.reason,

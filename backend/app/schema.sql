@@ -73,8 +73,9 @@ CREATE TABLE IF NOT EXISTS invoices (
     agent        jsonb,                          -- recommendation, explanation, cited clauses
     decision     text CHECK (decision IN ('approve', 'hold', 'reject')),  -- system outcome
     error        text,
-    cost_usd     numeric(12, 6) NOT NULL DEFAULT 0,
-    latency_ms   int,
+    cost_usd     numeric(12, 6) NOT NULL DEFAULT 0, -- paid by this system (cached calls: $0)
+    model_cost_usd numeric(12, 6),               -- what processing costs at list price
+    latency_ms   int,                            -- model time (sum of sequential calls)
     created_at   timestamptz NOT NULL DEFAULT now(),
     processed_at timestamptz
 );

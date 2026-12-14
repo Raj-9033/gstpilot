@@ -37,8 +37,9 @@ def client() -> anthropic.Anthropic:
 @dataclass
 class Result:
     message: dict  # the API response as JSON
-    cost_usd: Decimal
-    latency_ms: int
+    cost_usd: Decimal  # paid now: $0 when served from the cache
+    list_cost_usd: Decimal  # what this call costs (paid once, when first made)
+    latency_ms: int  # of the real API call, also when served from the cache
     cached: bool
 
     @property
@@ -69,7 +70,8 @@ def call(conn: psycopg.Connection, *, purpose: str, invoice_id: str | None,
                        (key,)).fetchone()
     if row:
         # Already paid for once: costs nothing now.
-        return Result(row["response"], Decimal(0), row["latency_ms"], cached=True)
+        return Result(row["response"], Decimal(0), row["cost_usd"], row["latency_ms"],
+                      cached=True)
 
     est = estimate(request)
     if budget:
@@ -98,7 +100,7 @@ def call(conn: psycopg.Connection, *, purpose: str, invoice_id: str | None,
              u["output_tokens"], u.get("cache_read_input_tokens") or 0,
              u.get("cache_creation_input_tokens") or 0, c, latency_ms,
              job["id"] if job else None, job["attempts"] if job else None, Jsonb(data)))
-    return Result(data, c, latency_ms, cached=False)
+    return Result(data, c, c, latency_ms, cached=False)
 
 
 def estimate(request: dict) -> Decimal:

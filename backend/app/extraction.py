@@ -90,6 +90,7 @@ class Extraction(BaseModel):
     instructions_detected: bool
     instructions_text: str | None
     cost_usd: Decimal
+    list_cost_usd: Decimal
     latency_ms: int
     cached: bool
     used_pdf: bool  # True if the PDF was sent (no text layer)
@@ -175,6 +176,7 @@ def extract(conn: psycopg.Connection, pdf: bytes, *, invoice_id: str, model: str
     return Extraction(invoice=to_invoice(x), confidence=x.confidence,
                       instructions_detected=x.instructions_detected,
                       instructions_text=x.instructions_text, cost_usd=res.cost_usd,
+                      list_cost_usd=res.list_cost_usd,
                       latency_ms=res.latency_ms, cached=res.cached, used_pdf=not text)
 
 

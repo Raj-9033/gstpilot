@@ -85,6 +85,7 @@ class AgentResult(BaseModel):
     steps: int
     tool_calls: list[dict]
     cost_usd: Decimal
+    list_cost_usd: Decimal
     latency_ms: int
     capped: bool  # hit MAX_STEPS without a final answer
 
@@ -131,12 +132,14 @@ def review(conn: psycopg.Connection, *, invoice_id: str, invoice: Invoice, confi
     messages: list[dict] = [{"role": "user", "content":
                              f"<invoice_data>\n{_json(data)}\n</invoice_data>\n\n"
                              "Review this invoice and give your recommendation."}]
-    tool_calls, total_cost, total_ms = [], Decimal(0), 0
+    tool_calls, total_cost, list_cost, total_ms = [], Decimal(0), Decimal(0), 0
     for step in range(1, MAX_STEPS + 1):
         last = step == MAX_STEPS
         request = {
             "model": model, "max_tokens": MAX_TOKENS, "system": SYSTEM, "messages": messages,
             "tools": TOOLS,
+            # Each step resends the whole conversation: cache the growing prefix.
+            "cache_control": {"type": "ephemeral"},
             # On the final step no more tool calls are allowed: it must answer.
             "tool_choice": {"type": "none" if last else "auto"},
             "output_config": {"effort": "low", "format": {
@@ -145,6 +148,7 @@ def review(conn: psycopg.Connection, *, invoice_id: str, invoice: Invoice, confi
         res = llm.call(conn, purpose="agent", invoice_id=invoice_id,
                        prompt_version=PROMPT_VERSION, request=request, job=job, budget=budget)
         total_cost += res.cost_usd
+        list_cost += res.list_cost_usd
         total_ms += res.latency_ms
         msg = res.message
         if msg["stop_reason"] == "tool_use":
@@ -174,9 +178,10 @@ def review(conn: psycopg.Connection, *, invoice_id: str, invoice: Invoice, confi
             cited_clauses=[c for c in rec.cited_clauses if c in known],
             dropped_citations=[c for c in rec.cited_clauses if c not in known],
             confidence=min(max(rec.confidence, 0.0), 1.0), steps=step, tool_calls=tool_calls,
-            cost_usd=total_cost, latency_ms=total_ms, capped=False)
+            cost_usd=total_cost, list_cost_usd=list_cost, latency_ms=total_ms, capped=False)
     # No usable answer: the safe default is a human decision.
     return AgentResult(recommendation="hold", explanation="The assistant could not produce a "
                        "recommendation; a person must review this invoice.", cited_clauses=[],
                        dropped_citations=[], confidence=0.0, steps=step, tool_calls=tool_calls,
-                       cost_usd=total_cost, latency_ms=total_ms, capped=True)
+                       cost_usd=total_cost, list_cost_usd=list_cost, latency_ms=total_ms,
+                       capped=True)

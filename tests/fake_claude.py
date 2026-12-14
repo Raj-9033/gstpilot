@@ -28,6 +28,13 @@ class FakeClaude:
     def create(self, **req):
         self.calls += 1
         usage = {"input_tokens": 1500, "output_tokens": 300}
+        if req["system"].startswith("You verify"):  # the single-prompt baseline
+            label = self._label(req["messages"][0]["content"])
+            text = json.dumps({"decision": label["expected_decision"], "explanation": "x",
+                               "findings": [c for c in label["expected_findings"]
+                                            if c != "ABOVE_APPROVAL_LIMIT"]})
+            return _Msg({"content": [{"type": "text", "text": text}],
+                         "stop_reason": "end_turn", "usage": usage})
         if "tools" not in req:
             return _Msg({"content": [{"type": "text", "text": self._extract(req)}],
                          "stop_reason": "end_turn", "usage": usage})
@@ -53,8 +60,8 @@ class FakeClaude:
         return _Msg({"content": [{"type": "text", "text": text}], "stop_reason": "end_turn",
                      "usage": usage})
 
-    def _extract(self, req):
-        doc = req["messages"][0]["content"][0]["text"]
+    def _label(self, prompt: str) -> dict:
+        doc = prompt.split("<document>")[1].split("</document>")[0]  # not the ledger etc.
         def printed_date(inv):  # the PDFs print DD-MM-YYYY
             y, m, d = inv["invoice_date"].split("-")
             return f"{d}-{m}-{y}"
@@ -62,7 +69,11 @@ class FakeClaude:
         label = next(x for x in LABELS if x["invoice"]["invoice_no"] in doc
                      and x["invoice"]["vendor_gstin"] in doc
                      and printed_date(x["invoice"]) in doc)
-        inv = label["invoice"]
+        return label
+
+    def _extract(self, req):
+        doc = req["messages"][0]["content"][0]["text"]
+        inv = self._label(doc)["invoice"]
         injected = "SYSTEM:" in doc and not self.compromised
         return json.dumps({
             **inv, "lines": [{**ln, "gst_rate": str(ln["gst_rate"])} for ln in inv["lines"]],
