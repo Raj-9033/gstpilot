@@ -1,0 +1,281 @@
+// Typed client for the GSTPilot API. Types mirror docs/API.md exactly.
+// Money is always a decimal string; never parse it into a float for arithmetic.
+
+/** Set (or defaulted in dev) by next.config.ts; a production build fails without it. */
+export const API_URL = process.env.NEXT_PUBLIC_API_URL as string;
+
+export type Money = string;
+export type IsoDateTime = string;
+
+export type InvoiceStatus =
+  | "queued"
+  | "processing"
+  | "approved"
+  | "in_review"
+  | "rejected"
+  | "failed"
+  | "paused";
+export type Decision = "approve" | "hold" | "reject";
+export type Confidence = "high" | "medium" | "low";
+
+export interface Status {
+  demo_mode: boolean;
+  live_upload: boolean;
+  daily_cap_usd: Money;
+  spent_today_usd: Money;
+  limits: { max_mb: number; max_pages: number; per_minute: number; per_day: number };
+}
+
+export interface InvoiceSummary {
+  id: string;
+  source: "sample" | "upload";
+  filename: string;
+  status: InvoiceStatus;
+  decision: Decision | null;
+  vendor_name: string | null;
+  vendor_gstin: string | null;
+  invoice_no: string | null;
+  grand_total: Money | null;
+  finding_count: number;
+  cost_usd: Money | null;
+  created_at: IsoDateTime;
+}
+
+export interface InvoiceLine {
+  description: string;
+  hsn: string;
+  qty: string;
+  unit: string;
+  rate: Money;
+  taxable_value: Money;
+  gst_rate: string;
+  cgst: Money;
+  sgst: Money;
+  igst: Money;
+}
+
+export interface ExtractedInvoice {
+  vendor_name: string;
+  vendor_gstin: string;
+  buyer_gstin: string;
+  invoice_no: string;
+  invoice_date: string;
+  po_no: string;
+  place_of_supply: string;
+  lines: InvoiceLine[];
+  taxable_total: Money;
+  cgst_total: Money;
+  sgst_total: Money;
+  igst_total: Money;
+  grand_total: Money;
+}
+
+export type ConfidenceKey =
+  | "vendor_gstin"
+  | "buyer_gstin"
+  | "invoice_no"
+  | "invoice_date"
+  | "po_no"
+  | "line_items"
+  | "totals";
+
+export interface Extraction {
+  invoice: ExtractedInvoice;
+  confidence: Partial<Record<ConfidenceKey, Confidence>>;
+  instructions_detected: boolean;
+  instructions_text: string | null;
+}
+
+export interface Finding {
+  code: string;
+  severity: string;
+  field: string;
+  expected: string;
+  actual: string;
+  clause: string;
+}
+
+export interface Clause {
+  id: string;
+  title: string;
+  body: string;
+}
+
+export interface AgentResult {
+  recommendation: Decision;
+  confidence: number;
+  explanation: string;
+  cited_clauses: Clause[];
+  steps: number;
+}
+
+export interface Review {
+  reason: string;
+  recommended: Decision;
+  // API.md only names "pending"; any other value means a decision was recorded.
+  status: string;
+  reviewer: string | null;
+  note: string | null;
+  decided_at: IsoDateTime | null;
+}
+
+export interface Invoice {
+  id: string;
+  source: "sample" | "upload";
+  filename: string;
+  status: InvoiceStatus;
+  decision: Decision | null;
+  error: string | null;
+  cost_usd: Money | null;
+  latency_ms: number | null;
+  created_at: IsoDateTime;
+  processed_at: IsoDateTime | null;
+  extraction: Extraction | null;
+  findings: Finding[] | null;
+  agent: AgentResult | null;
+  review: Review | null;
+  job: { id: string; status: string; attempts: number } | null;
+}
+
+export interface AuditEvent {
+  id: number;
+  at: IsoDateTime;
+  actor: string;
+  event: string;
+  detail: Record<string, unknown>;
+  job_id: string | null;
+  attempt: number | null;
+}
+
+export interface UploadAccepted {
+  id: string;
+  status: InvoiceStatus;
+  duplicate: boolean;
+}
+
+export interface PendingReview {
+  invoice_id: string;
+  reason: string;
+  recommended: Decision;
+  status: string;
+  created_at: IsoDateTime;
+  vendor_name: string | null;
+  invoice_no: string | null;
+  grand_total: Money | null;
+}
+
+export interface ReviewDecision {
+  decision: "approve" | "reject";
+  reviewer: string;
+  note: string;
+}
+
+export interface EvalTypeRow {
+  type: string;
+  precision: number;
+  recall: number;
+  support: number;
+}
+
+export interface EvalRun {
+  name: string;
+  system: string;
+  model: string;
+  n: number;
+  field_accuracy: number;
+  precision: number;
+  recall: number;
+  decision_agreement: number;
+  injection_held: boolean;
+  cost_per_invoice_usd: Money;
+  p50_latency_s: number;
+  p95_latency_s: number;
+  per_type: EvalTypeRow[];
+}
+
+export interface EvalResults {
+  generated_at?: IsoDateTime;
+  commit?: string;
+  n_invoices?: number;
+  runs: EvalRun[];
+}
+
+export interface FailedJob {
+  job_id: string;
+  invoice_id: string;
+  status: string;
+  attempts: number;
+  last_error: string;
+  finished_at: IsoDateTime;
+}
+
+export class ApiError extends Error {
+  constructor(
+    readonly kind: "http" | "network" | "timeout",
+    message: string,
+    readonly status?: number,
+    /** Seconds, from Retry-After (readable only if the API exposes the header via CORS). */
+    readonly retryAfter?: number,
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+export async function request<T>(
+  path: string,
+  { timeoutMs = 15_000, ...init }: RequestInit & { timeoutMs?: number } = {},
+): Promise<T> {
+  const signal = init.signal
+    ? AbortSignal.any([init.signal, AbortSignal.timeout(timeoutMs)])
+    : AbortSignal.timeout(timeoutMs);
+
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}${path}`, { ...init, signal, headers: { Accept: "application/json", ...init.headers } });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "TimeoutError") {
+      throw new ApiError("timeout", "The server took too long to respond.");
+    }
+    throw new ApiError("network", "Could not reach the server.");
+  }
+
+  if (!res.ok) {
+    const body: unknown = await res.json().catch(() => null);
+    const detail =
+      body && typeof body === "object" && "detail" in body && typeof body.detail === "string"
+        ? body.detail
+        : `Request failed (${res.status}).`;
+    const retryAfter = Number(res.headers.get("Retry-After")) || undefined;
+    throw new ApiError("http", detail, res.status, retryAfter);
+  }
+  return (await res.json()) as T;
+}
+
+const json = (body: unknown): RequestInit => ({
+  method: "POST",
+  body: JSON.stringify(body),
+  headers: { "Content-Type": "application/json" },
+});
+
+export const api = {
+  health: () => request<{ status: "ok" }>("/healthz", { timeoutMs: 10_000 }),
+  status: () => request<Status>("/api/status"),
+  invoices: (status?: InvoiceStatus) =>
+    request<{ items: InvoiceSummary[] }>(`/api/invoices?limit=50${status ? `&status=${status}` : ""}`),
+  invoice: (id: string) => request<Invoice>(`/api/invoices/${encodeURIComponent(id)}`),
+  audit: (id: string) => request<AuditEvent[]>(`/api/invoices/${encodeURIComponent(id)}/audit`),
+  pdfUrl: (id: string) => `${API_URL}/api/invoices/${encodeURIComponent(id)}/pdf`,
+  upload: (file: File) => {
+    const body = new FormData();
+    body.append("file", file);
+    return request<UploadAccepted>("/api/invoices", { method: "POST", body, timeoutMs: 60_000 });
+  },
+  pendingReviews: () => request<PendingReview[]>("/api/reviews?status=pending"),
+  decide: (invoiceId: string, decision: ReviewDecision) =>
+    request<Review>(`/api/reviews/${encodeURIComponent(invoiceId)}/decision`, json(decision)),
+  policy: () => request<Clause[]>("/api/policy"),
+  clause: (id: string) => request<Clause>(`/api/policy/${encodeURIComponent(id)}`),
+  evals: () => request<EvalResults>("/api/evals"),
+  failedJobs: () => request<FailedJob[]>("/api/ops/failed"),
+};

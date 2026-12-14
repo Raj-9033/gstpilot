@@ -1,0 +1,129 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+import { ApiError, api, type Review } from "@/lib/api";
+import { formatDateTime } from "@/lib/format";
+import { ClauseButton } from "./ClauseDialog";
+
+const MIN_NOTE = 5; // AP-4.4: every decision records a written reason
+
+export function ReviewPanel({
+  invoiceId,
+  review,
+  onDecided,
+  onOpenClause,
+}: {
+  invoiceId: string;
+  review: Review;
+  onDecided: () => void;
+  onOpenClause: (id: string) => void;
+}) {
+  const [reviewer, setReviewer] = useState("");
+  const [note, setNote] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const decided = review.status !== "pending";
+
+  async function decide(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const decision = (e.nativeEvent as SubmitEvent).submitter?.getAttribute("value");
+    if (decision !== "approve" && decision !== "reject") return;
+    if (!reviewer.trim() || note.trim().length < MIN_NOTE) {
+      return setError(`Enter your name and a reason of at least ${MIN_NOTE} characters (AP-4.4).`);
+    }
+    setSubmitting(true);
+    setError(null);
+    try {
+      await api.decide(invoiceId, { decision, reviewer: reviewer.trim(), note: note.trim() });
+      onDecided();
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 409) {
+        setError("Someone already decided this invoice. Showing the recorded decision.");
+        onDecided();
+      } else {
+        setError(err instanceof Error ? err.message : "Could not record the decision.");
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <div className="space-y-3 text-sm">
+      <p>
+        <span className="text-slate-600">Why it needs a person:</span> {review.reason}.{" "}
+        <span className="text-slate-600">Agent recommends:</span> <strong className="capitalize">{review.recommended}</strong>
+      </p>
+
+      {decided ? (
+        <dl className="grid grid-cols-[8rem_1fr] gap-1 rounded border border-slate-200 bg-slate-50 p-3">
+          <dt className="text-slate-600">Decision</dt>
+          <dd className="font-medium capitalize">{review.status}</dd>
+          <dt className="text-slate-600">Reviewer</dt>
+          <dd>{review.reviewer ?? "—"}</dd>
+          <dt className="text-slate-600">Reason</dt>
+          <dd>{review.note ?? "—"}</dd>
+          <dt className="text-slate-600">Decided</dt>
+          <dd>{formatDateTime(review.decided_at)}</dd>
+        </dl>
+      ) : (
+        <form onSubmit={decide} className="space-y-3">
+          <div>
+            <label htmlFor="reviewer" className="block font-medium">
+              Your name
+            </label>
+            <input
+              id="reviewer"
+              required
+              value={reviewer}
+              onChange={(e) => setReviewer(e.target.value)}
+              autoComplete="name"
+              className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
+            />
+          </div>
+          <div>
+            <label htmlFor="note" className="block font-medium">
+              Reason for the decision
+            </label>
+            <p id="note-help" className="text-xs text-slate-600">
+              Required, at least {MIN_NOTE} characters. Policy <ClauseButton id="AP-4.4" onOpen={onOpenClause} /> records
+              the approver, the time and a written reason for every override, in the audit log.
+            </p>
+            <textarea
+              id="note"
+              required
+              minLength={MIN_NOTE}
+              rows={3}
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              aria-describedby="note-help"
+              className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
+            />
+          </div>
+          <div className="flex gap-2">
+            <button
+              type="submit"
+              value="approve"
+              disabled={submitting}
+              className="rounded bg-emerald-700 px-3 py-1.5 font-medium text-white hover:bg-emerald-800 disabled:opacity-60"
+            >
+              Approve
+            </button>
+            <button
+              type="submit"
+              value="reject"
+              disabled={submitting}
+              className="rounded bg-red-700 px-3 py-1.5 font-medium text-white hover:bg-red-800 disabled:opacity-60"
+            >
+              Reject
+            </button>
+          </div>
+        </form>
+      )}
+      <p role="status" aria-live="polite" className="text-red-800">
+        {error}
+      </p>
+    </div>
+  );
+}
