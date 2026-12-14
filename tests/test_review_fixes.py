@@ -369,7 +369,8 @@ def test_api_hardening(api, conn):
 
 def test_reuploading_someone_elses_file_does_not_reveal_its_id(api, conn):
     c, _ = api
-    pdf = (DATA / "samples" / "INV-002.pdf").read_bytes()
+    # Not byte-identical to a sample (those are public): a private upload.
+    pdf = (DATA / "samples" / "INV-002.pdf").read_bytes() + b"\n% another uploader\n"
     jobs.store(conn, pdf, filename="a.pdf", source="upload")
     conn.commit()
     r = c.post("/api/invoices", files={"file": ("a.pdf", pdf)})
