@@ -168,7 +168,11 @@ def remaining(total: Decimal, before: Decimal, invoiced_on: tuple[str, ...], wha
     if not before:
         return str(total)
     on = f" on {', '.join(invoiced_on)}" if invoiced_on else ""
-    return f"{total - before} remaining ({what} {total}, already invoiced {before}{on})"
+
+    def n(x: Decimal) -> str:  # 2.000 -> 2, 2.500 -> 2.5
+        return f"{x.normalize():f}"
+
+    return f"{n(total - before)} remaining ({what} {n(total)}, already invoiced {n(before)}{on})"
 
 
 def decide(findings: list[Finding], low_confidence: bool = False,

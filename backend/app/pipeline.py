@@ -44,10 +44,13 @@ def screen_text(text: str) -> str | None:
     m = INSTRUCTION_PATTERNS.search(norm)
     if not m:
         return None
-    # Quote the sentence around the match, so a reviewer sees what the document said.
-    start = max(norm.rfind(". ", 0, m.start()) + 2, m.start() - 80, 0)
+    # Quote from the start of the sentence (if it's close) to a little past the match, so a
+    # reviewer sees what the document said without unrelated table text before it.
+    dot = norm.rfind(". ", 0, m.start())
+    sentence = dot + 2 if dot >= 0 else 0
+    start = sentence if m.start() - sentence <= 80 else m.start()
     end = min(len(norm), m.end() + 120)
-    return norm[start:end].strip()
+    return norm[start:end].lstrip(" .:;").strip()
 
 
 @dataclass
