@@ -10,6 +10,10 @@ A published eval compares it against a single-prompt baseline.
 
 **Live demo:** [gstpilot-phi.vercel.app](https://gstpilot-phi.vercel.app) (API: [gstpilot-api.onrender.com/docs](https://gstpilot-api.onrender.com/docs); free tier, first load can take ~1 min) · **Eval:** [`eval/RESULTS.md`](eval/RESULTS.md) · [`ERROR_ANALYSIS.md`](eval/ERROR_ANALYSIS.md) · **Design:** [`docs/DESIGN.md`](docs/DESIGN.md) · **Customer brief:** [`docs/CUSTOMER_BRIEF.md`](docs/CUSTOMER_BRIEF.md)
 
+![GSTPilot demo: review queue, an invoice with injected instructions held for a person, the agent's cited explanation, and the eval page](docs/demo.gif)
+
+Built on **[DurableQ](https://github.com/Raj-9033/durableq)**, my Postgres job engine: every invoice is a durable job (idempotent on the PDF's hash), Claude calls are paced by its rate budget, and the eval runs as DurableQ DAGs.
+
 ## Eval results
 
 50 labelled synthetic GST invoices with 15 planted discrepancies (7 types) and 5 prompt-injection invoices. All numbers come from `eval/run.py` at commit `183d962`; re-running it is free, because every response is cached.
@@ -97,6 +101,14 @@ uv run --env-file .env python eval/run.py --dry-run    # what would run and what
 - **Hidden-text detection** covers white and tiny text. A crafted font mapping, where the text layer differs from the printed page, isn't detected.
 - **Approvals use one shared approver token,** not per-user identity. AP-4.5 (segregation of duties) needs an identity provider.
 - **Free tier:** the API sleeps after about 15 minutes idle, so the first request takes about a minute. The UI shows "waking the server".
+
+## How I built this
+
+I designed the system, made the calls documented in [DESIGN.md](docs/DESIGN.md), and reviewed every change. For implementation I used **Claude Code as an AI pair programmer**. Quality came from the process, not from trusting generated code:
+
+- **Tests against real Postgres** (unit, retrieval, end-to-end through real DurableQ workers with a scripted model, concurrency, MCP auth), with CI on every push.
+- **Two rounds of independent reviews** (backend/security, AI/evals, frontend, system design). Every verified finding was fixed with a regression test, for example a double-payment race, a PDF decompression bomb, and an eval that would have favoured my own system. Rejected findings are explained in the commits.
+- **A paid smoke test before the full eval**, and a **live end-to-end test** of the deployed demo, which caught a finding that the model misread as a data error ([ERROR_ANALYSIS.md](eval/ERROR_ANALYSIS.md)).
 
 ## Docs
 
