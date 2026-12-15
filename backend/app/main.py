@@ -150,7 +150,7 @@ def list_invoices(conn: DB, status: Status | None = None,
     rows = conn.execute("""
         SELECT id, source, filename, status, decision, vendor_name, vendor_gstin, invoice_no,
                grand_total, coalesce(jsonb_array_length(findings), 0) AS finding_count,
-               cost_usd, created_at
+               coalesce(model_cost_usd, cost_usd) AS cost_usd, created_at
         FROM invoices
         -- Only the samples are listed: an upload is visible only to whoever has its id.
         WHERE source = 'sample' AND (%(s)s::text IS NULL OR status = %(s)s)
@@ -162,7 +162,8 @@ def list_invoices(conn: DB, status: Status | None = None,
 @app.get("/api/invoices/{invoice_id}")
 def get_invoice(invoice_id: str, conn: DB) -> dict:
     inv = _row_or_404(conn.execute("""
-        SELECT i.id, i.source, i.filename, i.status, i.decision, i.error, i.cost_usd,
+        SELECT i.id, i.source, i.filename, i.status, i.decision, i.error,
+               coalesce(i.model_cost_usd, i.cost_usd) AS cost_usd,
                i.latency_ms, i.created_at, i.processed_at, i.extraction, i.findings, i.agent,
                j.id AS job_id, j.status AS job_status, j.attempts AS job_attempts
         FROM invoices i LEFT JOIN jobs j ON j.id = i.job_id WHERE i.id = %s""",

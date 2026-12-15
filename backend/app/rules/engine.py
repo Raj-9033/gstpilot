@@ -28,6 +28,7 @@ class PoLine:
     gst_rate: Decimal
     received: Decimal  # sum over GRNs for this PO line
     invoiced_before: Decimal = Decimal(0)  # on earlier, not rejected invoices (AP-3.4, AP-3.6)
+    invoiced_on: tuple[str, ...] = ()  # those invoices' ids, to explain the finding
 
 
 @dataclass
@@ -143,10 +144,11 @@ def check(inv: Invoice, ctx: Context) -> list[Finding]:
             po = by_no[line_no]
             before = Decimal(0) if ctx.duplicate_of else po.invoiced_before
             if qty + before > po.qty:
-                add("QTY_EXCEEDS_PO", "error", f"lines[{i}].qty", po.qty - before, qty, "AP-3.5")
+                add("QTY_EXCEEDS_PO", "error", f"lines[{i}].qty",
+                    remaining(po.qty, before, po.invoiced_on, "ordered"), qty, "AP-3.5")
             if qty + before > po.received:
-                add("QTY_EXCEEDS_GRN", "error", f"lines[{i}].qty", po.received - before, qty,
-                    "AP-3.4")
+                add("QTY_EXCEEDS_GRN", "error", f"lines[{i}].qty",
+                    remaining(po.received, before, po.invoiced_on, "received"), qty, "AP-3.4")
 
     # --- Duplicates (AP-5.1)
     if ctx.duplicate_of:
@@ -158,6 +160,15 @@ def check(inv: Invoice, ctx: Context) -> list[Finding]:
         add("ABOVE_APPROVAL_LIMIT", "info", "grand_total", f"<= {APPROVAL_LIMIT}",
             inv.grand_total, "AP-4.1")
     return f
+
+
+def remaining(total: Decimal, before: Decimal, invoiced_on: tuple[str, ...], what: str) -> str:
+    """The quantity limit for a finding. When earlier invoices used part of it, say so:
+    "0 remaining" alone reads like a data error to a reviewer."""
+    if not before:
+        return str(total)
+    on = f" on {', '.join(invoiced_on)}" if invoiced_on else ""
+    return f"{total - before} remaining ({what} {total}, already invoiced {before}{on})"
 
 
 def decide(findings: list[Finding], low_confidence: bool = False,

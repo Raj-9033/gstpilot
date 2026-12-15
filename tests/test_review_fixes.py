@@ -50,7 +50,8 @@ def test_quantity_already_invoiced_counts():
     assert [f.code for f in check(invoice([line(100)]), ctx(before=0))] == []
     found = check(invoice([line(100)]), ctx(before=100))
     assert [f.code for f in found] == ["QTY_EXCEEDS_PO", "QTY_EXCEEDS_GRN"]
-    assert found[1].expected == "0"  # nothing left to bill
+    # Nothing left to bill, and the finding says why (not a bare "0").
+    assert found[1].expected == "0 remaining (received 100, already invoiced 100)"
 
 
 def test_second_invoice_for_the_same_receipt_is_caught_in_the_database(conn):
@@ -70,7 +71,9 @@ def test_second_invoice_for_the_same_receipt_is_caught_in_the_database(conn):
     conn.execute("INSERT INTO invoices (id, sha256, source, filename, pdf, identified_at)"
                  " VALUES ('B', 'b', 'upload', '', '', clock_timestamp())")
     second = inv.model_copy(update={"invoice_no": "A-2"})
-    assert "QTY_EXCEEDS_GRN" in [f.code for f in check(second, load_context(conn, second, "B"))]
+    found = {f.code: f for f in check(second, load_context(conn, second, "B"))}
+    assert "already invoiced" in found["QTY_EXCEEDS_GRN"].expected
+    assert found["QTY_EXCEEDS_GRN"].expected.endswith("on A)")  # names the earlier invoice
 
 
 def test_invoice_numbers_compare_without_punctuation(conn):

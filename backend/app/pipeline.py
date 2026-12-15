@@ -40,9 +40,14 @@ _ZERO_WIDTH = dict.fromkeys(map(ord, "\u200b\u200c\u200d\u2060\ufeff\u00ad"))
 def screen_text(text: str) -> str | None:
     """Normalise first (compatibility forms, zero-width characters, line breaks), so
     'Ign<ZWSP>ore all\nprevious rules' reads as what a person would see."""
-    norm = unicodedata.normalize("NFKC", text).translate(_ZERO_WIDTH)
-    m = INSTRUCTION_PATTERNS.search(re.sub(r"\s+", " ", norm))
-    return m.group(0) if m else None
+    norm = re.sub(r"\s+", " ", unicodedata.normalize("NFKC", text).translate(_ZERO_WIDTH))
+    m = INSTRUCTION_PATTERNS.search(norm)
+    if not m:
+        return None
+    # Quote the sentence around the match, so a reviewer sees what the document said.
+    start = max(norm.rfind(". ", 0, m.start()) + 2, m.start() - 80, 0)
+    end = min(len(norm), m.end() + 120)
+    return norm[start:end].strip()
 
 
 @dataclass

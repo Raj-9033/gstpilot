@@ -22,6 +22,7 @@ services:
       CORS_ORIGINS: http://localhost:3000
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}  # optional: without it, demo mode only
       DAILY_CAP_USD: ${DAILY_CAP_USD:-0.05}
+      REVIEW_TOKEN: ${REVIEW_TOKEN:-local-dev-approver}  # approver token for uploaded invoices
     ports: ["8001:8000"]  # 8000 is DurableQ's API
     depends_on:
       db: { condition: service_healthy }

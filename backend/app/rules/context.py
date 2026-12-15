@@ -1,6 +1,5 @@
 """Fetch the facts the rules need (vendor master, PO, GRN totals, duplicates) from Postgres."""
 
-from decimal import Decimal
 
 import psycopg
 
@@ -46,7 +45,8 @@ def load_context(conn: psycopg.Connection, inv: Invoice, invoice_id: str) -> Con
         # ponytail: netted per HSN, not per PO line; a PO with one HSN on two lines would
         # need the matched po_line_no stored with each invoice line.
         earlier = conn.execute("""
-            SELECT ln->>'hsn' AS hsn, sum((ln->>'qty')::numeric) AS qty
+            SELECT ln->>'hsn' AS hsn, sum((ln->>'qty')::numeric) AS qty,
+                   array_agg(DISTINCT i.id ORDER BY i.id) AS ids
             FROM invoices i, jsonb_array_elements(i.extraction->'invoice'->'lines') ln
             WHERE i.extraction->'invoice'->>'po_no' = %(po)s AND i.id <> %(id)s
               AND i.vendor_gstin = %(vendor)s
@@ -57,9 +57,11 @@ def load_context(conn: psycopg.Connection, inv: Invoice, invoice_id: str) -> Con
                   coalesce((SELECT identified_at FROM invoices WHERE id = %(id)s), 'infinity')
             GROUP BY 1""", {"po": inv.po_no, "id": invoice_id,
                              "vendor": ctx.po_vendor_gstin}).fetchall()
-        before = {r["hsn"]: r["qty"] for r in earlier}
+        before = {r["hsn"]: r for r in earlier}
         for p in ctx.po_lines:
-            p.invoiced_before = before.get(p.hsn, Decimal(0))
+            if p.hsn in before:
+                p.invoiced_before = before[p.hsn]["qty"]
+                p.invoiced_on = tuple(before[p.hsn]["ids"])
 
     # AP-5.1: an invoice with the same vendor and number was recorded *before* this one.
     # The caller records identified_at under an advisory lock on (vendor, number), so of

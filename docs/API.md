@@ -22,7 +22,7 @@ Base URL: `http://localhost:8001` locally, the Render URL in production. JSON ev
   "vendor_gstin": "29CAUPZ6796S1ZK", "invoice_no": "DEC/2026/2316", "grand_total": "612345.10",
   "finding_count": 1, "cost_usd": "0.000412", "created_at": "2026-12-14T10:00:00Z"}]}
 ```
-`status` is one of `queued | processing | approved | in_review | rejected | failed | paused`. `source` is `sample | upload`.
+`status` is one of `queued | processing | approved | in_review | rejected | failed | paused`. `cost_usd` (here and on the detail) is what processing the invoice costs at list price: paid once, when it was first processed. The samples were paid for during the eval and are now served from the response cache at no charge. `source` is `sample | upload`.
 
 `GET /api/invoices/{id}` →
 ```json
