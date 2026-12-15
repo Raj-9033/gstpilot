@@ -107,7 +107,7 @@ uv run --env-file .env python eval/run.py --dry-run    # what would run and what
 I designed the system, made the calls documented in [DESIGN.md](docs/DESIGN.md), and reviewed every change. For implementation I used **Claude Code as an AI pair programmer**. Quality came from the process, not from trusting generated code:
 
 - **Tests against real Postgres** (unit, retrieval, end-to-end through real DurableQ workers with a scripted model, concurrency, MCP auth), with CI on every push.
-- **Two rounds of independent reviews** (backend/security, AI/evals, frontend, system design). Every verified finding was fixed with a regression test, for example a double-payment race, a PDF decompression bomb, and an eval that would have favoured my own system. Rejected findings are explained in the commits.
+- **Two rounds of independent reviews** (backend/security, AI/evals, frontend, system design). Every verified finding was fixed with a regression test, for example a double-payment race, a PDF decompression bomb, and an eval that would have favoured my own system.
 - **A paid smoke test before the full eval**, and a **live end-to-end test** of the deployed demo, which caught a finding that the model misread as a data error ([ERROR_ANALYSIS.md](eval/ERROR_ANALYSIS.md)).
 
 ## Docs
