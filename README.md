@@ -8,7 +8,7 @@
 
 A published eval compares it against a single-prompt baseline.
 
-**Live demo:** _deploying_ · **Eval:** [`eval/RESULTS.md`](eval/RESULTS.md) · [`ERROR_ANALYSIS.md`](eval/ERROR_ANALYSIS.md) · **Design:** [`docs/DESIGN.md`](docs/DESIGN.md) · **Customer brief:** [`docs/CUSTOMER_BRIEF.md`](docs/CUSTOMER_BRIEF.md)
+**Live demo:** [gstpilot-phi.vercel.app](https://gstpilot-phi.vercel.app) (API: [gstpilot-api.onrender.com/docs](https://gstpilot-api.onrender.com/docs); free tier, first load can take ~1 min) · **Eval:** [`eval/RESULTS.md`](eval/RESULTS.md) · [`ERROR_ANALYSIS.md`](eval/ERROR_ANALYSIS.md) · **Design:** [`docs/DESIGN.md`](docs/DESIGN.md) · **Customer brief:** [`docs/CUSTOMER_BRIEF.md`](docs/CUSTOMER_BRIEF.md)
 
 ## Eval results
 

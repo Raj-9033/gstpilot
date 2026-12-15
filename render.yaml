@@ -11,8 +11,8 @@ services:
     envVars:
       - key: DATABASE_URL              # Neon *direct* (non-pooled) URL: workers use LISTEN/NOTIFY
         sync: false
-      - key: CORS_ORIGINS              # the Vercel URL
-        sync: false
+      - key: CORS_ORIGINS              # the Vercel frontend (not a secret)
+        value: https://gstpilot-phi.vercel.app
       - key: ANTHROPIC_API_KEY         # optional; without it the demo serves cached results only
         sync: false
       - key: DAILY_CAP_USD             # strangers can't spend more than this per day
