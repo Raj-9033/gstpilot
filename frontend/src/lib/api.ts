@@ -220,7 +220,18 @@ export interface EvalRun {
   completed?: number;
   dag_status?: string;
   failures?: string[];
-  injection?: { n: number; held: number; caught_by_layer: InjectionLayers<number> | null } | null;
+  injection?: {
+    n: number;
+    held: number;
+    caught_by_layer: InjectionLayers<number> | null;
+    screen_false_alarms?: number | null;
+  } | null;
+  /** Approved although the label says hold or reject: the costly error. */
+  false_approvals?: number;
+  /** Clean invoices approved without a person. */
+  clean_auto_approved?: { approved: number; of: number };
+  /** Invoices with no valid answer (scored as misses). */
+  no_answer?: number;
 }
 
 export interface EvalResults {

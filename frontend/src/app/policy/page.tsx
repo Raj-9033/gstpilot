@@ -34,11 +34,17 @@ export default function PolicyPage() {
                 </a>{" "}
                 {c.title}
               </h2>
-              <p className="mt-1 text-sm leading-relaxed text-slate-800">{c.body}</p>
+              <p className="mt-1 text-sm leading-relaxed text-slate-800">{withBold(c.body)}</p>
             </li>
           ))}
         </ol>
       )}
     </>
   );
+}
+
+/** The policy is markdown with **bold** terms; render those as <strong>, everything else as
+ *  plain text (never as HTML). */
+function withBold(text: string) {
+  return text.split(/\*\*(.+?)\*\*/g).map((part, i) => (i % 2 ? <strong key={i}>{part}</strong> : part));
 }

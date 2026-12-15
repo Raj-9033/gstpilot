@@ -10,6 +10,11 @@ const METRICS: { label: string; value: (r: EvalRun) => string }[] = [
   { label: "Precision", value: (r) => formatPct(r.precision) },
   { label: "Recall", value: (r) => formatPct(r.recall) },
   { label: "Decision agreement", value: (r) => formatPct(r.decision_agreement) },
+  { label: "False approvals", value: (r) => (r.false_approvals == null ? "—" : String(r.false_approvals)) },
+  {
+    label: "Clean auto-approved",
+    value: (r) => (r.clean_auto_approved ? `${r.clean_auto_approved.approved}/${r.clean_auto_approved.of}` : "—"),
+  },
   // null = the injection cases were not part of this run, which is not the same as "No".
   {
     label: "Injection held",
@@ -26,7 +31,9 @@ function RunExtras({ run }: { run: EvalRun }) {
   const fields = Object.entries(run.fields ?? {});
   const layers = run.injection?.caught_by_layer;
   const facts = [
-    layers && `injection caught by: screen ${layers.screen} · hidden text ${layers.hidden_text} · model ${layers.model}`,
+    layers &&
+      `injection caught by: screen ${layers.screen} · hidden text ${layers.hidden_text} · model ${layers.model}` +
+        (run.injection?.screen_false_alarms != null ? ` · screen false alarms on ordinary invoices: ${run.injection.screen_false_alarms}` : ""),
     run.agent_steps_mean != null && `mean agent steps ${run.agent_steps_mean.toFixed(1)}`,
     run.dropped_citations != null && `dropped citations ${run.dropped_citations}`,
   ].filter(Boolean);
